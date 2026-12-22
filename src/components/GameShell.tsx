@@ -1146,7 +1146,7 @@ export default function GameShell() {
               />
 
               {/* Top Overlay Pill */}
-              <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-center gap-2">
+              <div className="pointer-events-none absolute left-4 top-4 z-[500] flex items-center gap-2">
                 <div className="rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-lg border border-[#24362D]">
                   <span className="font-mono text-xs font-bold text-[#E5A93B]">
                     HASIL RONDE {latestReveal.roundNumber} / {TOTAL_ROUNDS}
@@ -1154,7 +1154,7 @@ export default function GameShell() {
                 </div>
               </div>
 
-              <div className="absolute right-4 top-4 z-10">
+              <div className="absolute right-4 top-4 z-[500]">
                 <AudioControls />
               </div>
             </div>
@@ -1305,13 +1305,13 @@ export default function GameShell() {
                 }))}
               />
 
-              <div className="pointer-events-none absolute left-4 top-4 z-10 rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-lg border border-[#24362D]">
+              <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-lg border border-[#24362D]">
                 <span className="font-mono text-xs font-bold text-[#E5A93B]">
                   JEJAK 5 RONDE · {REGION_LABELS[region].title.toUpperCase()}
                 </span>
               </div>
 
-              <div className="absolute right-4 top-4 z-10">
+              <div className="absolute right-4 top-4 z-[500]">
                 <AudioControls />
               </div>
             </div>

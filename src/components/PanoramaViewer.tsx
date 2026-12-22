@@ -611,7 +611,7 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(fun
 
       {/* Subtle streaming indicator while full 5.7K loads or stepping */}
       {(!isHighResReady || isStepping) && !loadError && (
-        <div className="pointer-events-none absolute left-1/2 top-20 -translate-x-1/2 z-20 flex items-center gap-2 rounded-xl bg-[#111916]/90 px-3.5 py-1.5 text-xs font-medium text-[#D9E2DC] shadow-lg">
+        <div className="pointer-events-none absolute left-1/2 top-[134px] md:top-[84px] -translate-x-1/2 z-20 flex items-center gap-2 rounded-xl bg-[#111916]/90 px-3.5 py-1.5 text-xs font-medium text-[#D9E2DC] shadow-lg">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E5A93B]" />
           <span>{isStepping ? "Melangkah di jalan..." : "Mempertajam panorama 360°..."}</span>
         </div>

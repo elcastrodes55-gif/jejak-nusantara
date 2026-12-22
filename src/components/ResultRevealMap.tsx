@@ -199,7 +199,7 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
   return (
     <div
       ref={containerRef}
-      className={`h-full w-full overflow-hidden bg-[#AADAFF] ${className}`}
+      className={`relative z-0 h-full w-full overflow-hidden bg-[#AADAFF] ${className}`}
     />
   );
 }
