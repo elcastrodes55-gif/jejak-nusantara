@@ -22,12 +22,12 @@ export interface IndonesiaCorridor {
 
 export const REGION_LABELS: Record<IslandRegionFilter, { title: string; subtitle: string }> = {
   all: { title: "Seluruh Nusantara", subtitle: "Acak lintas semua pulau Indonesia" },
-  sumatera: { title: "Sumatera", subtitle: "Aceh, Medan, Padang, Palembang" },
-  jawa: { title: "Jawa & Banten", subtitle: "Jakarta, Bandung, Yogya, Surabaya" },
-  bali: { title: "Bali", subtitle: "Denpasar, Ubud, Gianyar, Singaraja" },
+  sumatera: { title: "Sumatera", subtitle: "Aceh, Medan & Palembang" },
+  jawa: { title: "Jawa & Banten", subtitle: "Jakarta, Bandung & Surabaya" },
+  bali: { title: "Bali", subtitle: "Denpasar, Ubud & Singaraja" },
   nusra: { title: "Nusa Tenggara", subtitle: "Lombok, Mataram & Kupang" },
-  kalimantan: { title: "Kalimantan", subtitle: "Pontianak, Banjarmasin, Balikpapan" },
-  sulawesi: { title: "Sulawesi", subtitle: "Makassar, Palu, Kendari, Manado" },
+  kalimantan: { title: "Kalimantan", subtitle: "Pontianak & Balikpapan" },
+  sulawesi: { title: "Sulawesi", subtitle: "Makassar, Palu & Manado" },
 };
 
 /**

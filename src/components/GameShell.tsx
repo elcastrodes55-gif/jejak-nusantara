@@ -757,7 +757,7 @@ export default function GameShell() {
                 <span>Zoom peta Indonesia untuk menancapkan pin akurat</span>
               </div>
               <div className="font-mono text-[10px] text-[#667B6F]">
-                Citra 360° KartaView (CC-BY-SA) · Peta OpenFreeMap &amp; OSM
+                Citra 360° KartaView (CC-BY-SA) · Peta OpenStreetMap &amp; Esri
               </div>
             </footer>
           </motion.section>
@@ -956,7 +956,7 @@ export default function GameShell() {
             </div>
 
             {/* Mobile Compact Compass below top bar */}
-            <div className="pointer-events-none fixed left-1/2 top-[62px] z-20 -translate-x-1/2 md:hidden">
+            <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 -translate-x-1/2 md:hidden">
               <CompassBar headingDeg={compassDeg} />
             </div>
 

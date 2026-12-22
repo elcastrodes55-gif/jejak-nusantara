@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import * as maplibregl from "maplibre-gl";
+import type LType from "leaflet";
 
 export interface RevealEntry {
   roundNumber: number;
@@ -16,23 +16,21 @@ interface ResultRevealMapProps {
   className?: string;
 }
 
-const VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
-
 /**
- * Generates smooth spherical great-circle arc coordinates between two WGS84 points.
+ * Generates smooth spherical great-circle arc coordinates ([lat, lng]) between two WGS84 points.
  */
-function buildGeodesicArc(
+function buildGeodesicArcLatLng(
   start: [number, number],
   end: [number, number],
-  steps = 40
+  steps = 44
 ): [number, number][] {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const toDeg = (r: number) => (r * 180) / Math.PI;
 
-  const lon1 = toRad(start[0]);
-  const lat1 = toRad(start[1]);
-  const lon2 = toRad(end[0]);
-  const lat2 = toRad(end[1]);
+  const lat1 = toRad(start[0]);
+  const lon1 = toRad(start[1]);
+  const lat2 = toRad(end[0]);
+  const lon2 = toRad(end[1]);
 
   const d =
     2 *
@@ -55,16 +53,14 @@ function buildGeodesicArc(
     const z = A * Math.sin(lat1) + B * Math.sin(lat2);
     const lat = Math.atan2(z, Math.sqrt(x * x + y * y));
     const lon = Math.atan2(y, x);
-    coords.push([toDeg(lon), toDeg(lat)]);
+    coords.push([toDeg(lat), toDeg(lon)]);
   }
   return coords;
 }
 
-function makeActualMarker(roundNumber: number, multi: boolean): HTMLDivElement {
-  const el = document.createElement("div");
-  el.className = "jn-reveal-pin";
-  el.innerHTML = `
-    <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+function actualMarkerHtml(roundNumber: number, multi: boolean): string {
+  return `
+    <div style="display:flex;flex-direction:column;align-items:center;width:110px;">
       <div style="background:#111916;color:#E5A93B;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;margin-bottom:3px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);border:1.5px solid #E5A93B;">
         ${multi ? `R${roundNumber} Asli` : "Lokasi Asli"}
       </div>
@@ -75,14 +71,11 @@ function makeActualMarker(roundNumber: number, multi: boolean): HTMLDivElement {
       </svg>
     </div>
   `;
-  return el;
 }
 
-function makeGuessMarker(roundNumber: number, multi: boolean): HTMLDivElement {
-  const el = document.createElement("div");
-  el.className = "jn-reveal-pin";
-  el.innerHTML = `
-    <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+function guessMarkerHtml(roundNumber: number, multi: boolean): string {
+  return `
+    <div style="display:flex;flex-direction:column;align-items:center;width:110px;">
       <div style="background:#111916;color:#F5F2EB;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;margin-bottom:3px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);border:1.5px solid #D94B38;">
         ${multi ? `R${roundNumber}` : "Tebakanmu"}
       </div>
@@ -93,7 +86,6 @@ function makeGuessMarker(roundNumber: number, multi: boolean): HTMLDivElement {
       </svg>
     </div>
   `;
-  return el;
 }
 
 export default function ResultRevealMap({ entries, className = "" }: ResultRevealMapProps) {
@@ -103,124 +95,111 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
     const el = containerRef.current;
     if (!el || entries.length === 0) return;
 
+    let disposed = false;
+    let map: LType.Map | null = null;
+    let ro: ResizeObserver | null = null;
     const multi = entries.length > 1;
-    const map = new maplibregl.Map({
-      container: el,
-      style: VECTOR_STYLE_URL,
-      center: [117.5, -2.4],
-      zoom: 4.1,
-      minZoom: 3.0,
-      maxZoom: 17,
-      attributionControl: false,
-      pitchWithRotate: false,
-      dragRotate: false,
-    });
 
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (disposed || !containerRef.current) return;
 
-    const markers: maplibregl.Marker[] = [];
+      map = L.map(containerRef.current, {
+        center: [-2.4, 117.5],
+        zoom: 4.5,
+        zoomSnap: 0.25,
+        minZoom: 3.5,
+        maxZoom: 17,
+        zoomControl: false,
+        attributionControl: true,
+      });
 
-    map.on("load", () => {
-      const features: Array<{
-        type: "Feature";
-        properties: { round: number };
-        geometry: { type: "LineString"; coordinates: [number, number][] };
-      }> = [];
-      const bounds = new maplibregl.LngLatBounds();
+      map.attributionControl.setPrefix(false);
+      // Place zoom controls bottom-right so top-right AudioControls never overlap
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap",
+      }).addTo(map);
+
+      const boundsPoints: [number, number][] = [];
 
       for (const entry of entries) {
-        const aLngLat: [number, number] = [entry.actual.lng, entry.actual.lat];
-        bounds.extend(aLngLat);
-
-        const actualM = new maplibregl.Marker({
-          element: makeActualMarker(entry.roundNumber, multi),
-          anchor: "bottom",
-        })
-          .setLngLat(aLngLat)
-          .addTo(map);
-        markers.push(actualM);
+        const actualPt: [number, number] = [entry.actual.lat, entry.actual.lng];
+        boundsPoints.push(actualPt);
 
         if (entry.guess) {
-          const gLngLat: [number, number] = [entry.guess.lng, entry.guess.lat];
-          bounds.extend(gLngLat);
+          const guessPt: [number, number] = [entry.guess.lat, entry.guess.lng];
+          boundsPoints.push(guessPt);
 
-          const guessM = new maplibregl.Marker({
-            element: makeGuessMarker(entry.roundNumber, multi),
-            anchor: "bottom",
-          })
-            .setLngLat(gLngLat)
-            .addTo(map);
-          markers.push(guessM);
+          const arc = buildGeodesicArcLatLng(guessPt, actualPt, 48);
 
-          features.push({
-            type: "Feature",
-            properties: { round: entry.roundNumber },
-            geometry: {
-              type: "LineString",
-              coordinates: buildGeodesicArc(gLngLat, aLngLat, 48),
-            },
+          // Dark outer casing for razor-sharp contrast over bright Indonesia land/sea
+          L.polyline(arc, {
+            color: "#111916",
+            weight: 6,
+            opacity: 0.78,
+            lineCap: "round",
+          }).addTo(map);
+
+          // Golden dashed geodesic trail
+          L.polyline(arc, {
+            color: "#E5A93B",
+            weight: 3,
+            dashArray: "7 7",
+            opacity: 1,
+            lineCap: "round",
+          }).addTo(map);
+
+          const guessIcon = L.divIcon({
+            className: "jn-leaflet-pin-icon",
+            html: guessMarkerHtml(entry.roundNumber, multi),
+            iconSize: [110, 62],
+            iconAnchor: [55, 58],
           });
+          L.marker(guessPt, { icon: guessIcon, zIndexOffset: 200 }).addTo(map);
         }
+
+        const actualIcon = L.divIcon({
+          className: "jn-leaflet-pin-icon",
+          html: actualMarkerHtml(entry.roundNumber, multi),
+          iconSize: [110, 64],
+          iconAnchor: [55, 60],
+        });
+        L.marker(actualPt, { icon: actualIcon, zIndexOffset: 300 }).addTo(map);
       }
 
-      if (features.length > 0) {
-        map.addSource("guess-arcs", {
-          type: "geojson",
-          data: {
-            type: "FeatureCollection",
-            features,
-          },
-        });
-
-        map.addLayer({
-          id: "guess-arcs-casing",
-          type: "line",
-          source: "guess-arcs",
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: {
-            "line-color": "#111916",
-            "line-width": 5.5,
-            "line-opacity": 0.72,
-          },
-        });
-
-        map.addLayer({
-          id: "guess-arcs-dash",
-          type: "line",
-          source: "guess-arcs",
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: {
-            "line-color": "#E5A93B",
-            "line-width": 2.8,
-            "line-dasharray": [2.2, 2.2],
-          },
-        });
-      }
-
-      if (!bounds.isEmpty()) {
+      if (boundsPoints.length === 1) {
+        map.setView(boundsPoints[0], 11, { animate: true });
+      } else if (boundsPoints.length > 1) {
+        const bounds = L.latLngBounds(boundsPoints);
         map.fitBounds(bounds, {
-          padding: { top: 64, bottom: 56, left: 56, right: 56 },
+          paddingTopLeft: [64, 72],
+          paddingBottomRight: [64, 60],
           maxZoom: multi ? 9.5 : 13.5,
-          duration: 950,
+          animate: true,
+          duration: 0.75,
         });
       }
-    });
 
-    const ro = new ResizeObserver(() => map.resize());
-    ro.observe(el);
+      ro = new ResizeObserver(() => {
+        map?.invalidateSize({ animate: false });
+      });
+      ro.observe(containerRef.current);
+    })();
 
     return () => {
-      ro.disconnect();
-      markers.forEach((m) => m.remove());
-      map.remove();
+      disposed = true;
+      ro?.disconnect();
+      map?.remove();
     };
   }, [entries]);
 
   return (
     <div
       ref={containerRef}
-      className={`h-full w-full overflow-hidden bg-[#121D18] ${className}`}
+      className={`h-full w-full overflow-hidden bg-[#AADAFF] ${className}`}
     />
   );
 }

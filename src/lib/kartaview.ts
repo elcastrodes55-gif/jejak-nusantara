@@ -301,7 +301,7 @@ export async function fetchRoadNeighbors(
     if (distM < 8 || distM > 260) continue;
 
     const bearing = calculateBearing(lat, lng, nLat, nLng);
-    const sector = Math.floor(((bearing + 22.5) % 360) / 45);
+    const sector = Math.floor(((bearing + 30) % 360) / 60);
     const sameSequence = String(item.sequenceId) === String(currentSequenceId);
 
     // Prefer ideal 18m–55m road steps along the same sequence

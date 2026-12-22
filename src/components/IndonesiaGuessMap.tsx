@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
+import type LType from "leaflet";
 import {
   Map as MapIcon,
   Maximize2,
@@ -30,55 +30,23 @@ interface IndonesiaGuessMapProps {
   onMobileOpenChange: (open: boolean) => void;
 }
 
-const INDONESIA_CENTER: [number, number] = [117.5, -2.4];
-const INDONESIA_BOUNDS: [[number, number], [number, number]] = [
-  [88.0, -16.0],
-  [148.0, 11.5],
+const INDONESIA_CENTER: [number, number] = [-2.4, 117.5];
+const INDONESIA_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [-16.5, 88.0],
+  [12.0, 148.0],
 ];
 
-const VECTOR_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
-
-const SATELLITE_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    "esri-sat": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      attribution: "Esri, Maxar, Earthstar Geographics",
-    },
-    "carto-labels": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "© OpenStreetMap contributors © CARTO",
-    },
-  },
-  layers: [
-    { id: "sat-base", type: "raster", source: "esri-sat" },
-    { id: "sat-labels", type: "raster", source: "carto-labels" },
-  ],
-};
-
-function createGuessPinElement(): HTMLDivElement {
-  const wrap = document.createElement("div");
-  wrap.className = "jn-pin-wrap";
-  wrap.innerHTML = `
+const GUESS_PIN_HTML = `
+  <div class="jn-pin-inner">
     <div class="jn-pin-pulse"></div>
-    <svg width="34" height="44" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg" class="jn-pin-svg">
+    <svg width="34" height="44" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
       <ellipse cx="17" cy="40.5" rx="6" ry="2.5" fill="rgba(0,0,0,0.38)"/>
       <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#D94B38" stroke="#F5F2EB" stroke-width="2.6"/>
       <circle cx="17" cy="15.5" r="5.2" fill="#F5F2EB"/>
       <circle cx="17" cy="15.5" r="2.2" fill="#111916"/>
     </svg>
-  `;
-  return wrap;
-}
+  </div>
+`;
 
 export default function IndonesiaGuessMap({
   guess,
@@ -90,8 +58,15 @@ export default function IndonesiaGuessMap({
   onMobileOpenChange,
 }: IndonesiaGuessMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const leafletRef = useRef<typeof LType | null>(null);
+  const mapRef = useRef<LType.Map | null>(null);
+  const markerRef = useRef<LType.Marker | null>(null);
+  const layersRef = useRef<{
+    street: LType.TileLayer;
+    satBase: LType.TileLayer;
+    satLabels: LType.TileLayer;
+  } | null>(null);
+
   const collapseTimerRef = useRef<number | null>(null);
   const onSelectGuessRef = useRef(onSelectGuess);
   const disabledRef = useRef(disabled);
@@ -101,6 +76,7 @@ export default function IndonesiaGuessMap({
   const [largeSize, setLargeSize] = useState(false);
   const [mapMode, setMapMode] = useState<"street" | "satellite">("street");
   const [isDesktop, setIsDesktop] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
 
   useEffect(() => {
     onSelectGuessRef.current = onSelectGuess;
@@ -118,62 +94,105 @@ export default function IndonesiaGuessMap({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Initialize MapLibre GL JS Indonesia map once
+  // Initialize Leaflet Indonesia Map (OSM standard Indonesia province/street map + Esri Satellite/Labels)
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el) return;
+    let disposed = false;
+    let ro: ResizeObserver | null = null;
 
-    const map = new maplibregl.Map({
-      container: el,
-      style: VECTOR_STYLE_URL,
-      center: INDONESIA_CENTER,
-      zoom: window.innerWidth < 768 ? 3.5 : 3.9,
-      minZoom: 3.1,
-      maxZoom: 18,
-      maxBounds: INDONESIA_BOUNDS,
-      attributionControl: false,
-      pitchWithRotate: false,
-      dragRotate: false,
-    });
+    (async () => {
+      const L = (await import("leaflet")).default;
+      if (disposed || !mapContainerRef.current) return;
+      leafletRef.current = L;
 
-    map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      "bottom-left"
-    );
+      const map = L.map(mapContainerRef.current, {
+        center: INDONESIA_CENTER,
+        zoom: window.innerWidth < 768 ? 4 : 4.5,
+        zoomSnap: 0.25,
+        zoomDelta: 0.75,
+        minZoom: 3.5,
+        maxZoom: 18,
+        maxBounds: INDONESIA_MAX_BOUNDS,
+        maxBoundsViscosity: 0.85,
+        zoomControl: false,
+        attributionControl: true,
+      });
 
-    map.on("click", (e) => {
-      if (disabledRef.current) return;
-      onSelectGuessRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
-    });
+      map.attributionControl.setPrefix(false);
 
-    map.getCanvas().style.cursor = "crosshair";
-    mapRef.current = map;
+      const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap",
+      });
 
-    const ro = new ResizeObserver(() => {
-      map.resize();
-    });
-    ro.observe(el);
+      const satBase = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 18,
+          attribution: "Esri World Imagery",
+        }
+      );
+
+      const satLabels = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 18,
+          attribution: "Esri Labels",
+        }
+      );
+
+      street.addTo(map);
+      layersRef.current = { street, satBase, satLabels };
+
+      map.on("click", (e: LType.LeafletMouseEvent) => {
+        if (disabledRef.current) return;
+        onSelectGuessRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+      });
+
+      mapRef.current = map;
+      setMapReady(true);
+
+      ro = new ResizeObserver(() => {
+        map.invalidateSize({ animate: false });
+      });
+      ro.observe(mapContainerRef.current);
+    })();
 
     return () => {
-      ro.disconnect();
+      disposed = true;
+      ro?.disconnect();
       markerRef.current?.remove();
       markerRef.current = null;
-      map.remove();
+      mapRef.current?.remove();
       mapRef.current = null;
+      layersRef.current = null;
+      setMapReady(false);
     };
   }, []);
 
-  // Switch between OpenFreeMap Street Vector and Satellite Hybrid
+  // Switch cleanly between OSM Street Map and Esri Satellite + Labels
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    map.setStyle(mapMode === "street" ? VECTOR_STYLE_URL : SATELLITE_STYLE);
-  }, [mapMode]);
+    const layers = layersRef.current;
+    if (!map || !layers) return;
 
-  // Sync guess pin marker
+    if (mapMode === "street") {
+      if (map.hasLayer(layers.satBase)) map.removeLayer(layers.satBase);
+      if (map.hasLayer(layers.satLabels)) map.removeLayer(layers.satLabels);
+      if (!map.hasLayer(layers.street)) layers.street.addTo(map);
+    } else {
+      if (map.hasLayer(layers.street)) map.removeLayer(layers.street);
+      if (!map.hasLayer(layers.satBase)) layers.satBase.addTo(map);
+      if (!map.hasLayer(layers.satLabels)) layers.satLabels.addTo(map);
+    }
+  }, [mapMode, mapReady]);
+
+  // Sync pixel-accurate terracotta guess marker
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    const L = leafletRef.current;
+    if (!map || !L) return;
 
     if (!guess) {
       markerRef.current?.remove();
@@ -181,30 +200,30 @@ export default function IndonesiaGuessMap({
       return;
     }
 
-    if (!markerRef.current) {
-      const el = createGuessPinElement();
-      markerRef.current = new maplibregl.Marker({
-        element: el,
-        anchor: "bottom",
-      })
-        .setLngLat([guess.lng, guess.lat])
-        .addTo(map);
-    } else {
-      markerRef.current.setLngLat([guess.lng, guess.lat]);
-      // Retrigger subtle bounce animation
-      const el = markerRef.current.getElement();
-      el.classList.remove("jn-pin-bounce");
-      void el.offsetWidth;
-      el.classList.add("jn-pin-bounce");
-    }
-  }, [guess]);
+    const icon = L.divIcon({
+      className: "jn-leaflet-pin-icon",
+      html: GUESS_PIN_HTML,
+      iconSize: [34, 44],
+      iconAnchor: [17, 40],
+    });
 
-  // Resize map smoothly whenever mobile drawer opens or desktop size changes
+    if (markerRef.current) {
+      markerRef.current.setLatLng([guess.lat, guess.lng]);
+      markerRef.current.setIcon(icon);
+    } else {
+      markerRef.current = L.marker([guess.lat, guess.lng], {
+        icon,
+        interactive: false,
+      }).addTo(map);
+    }
+  }, [guess, mapReady]);
+
+  // Recalculate tile viewport smoothly after transitions
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const t1 = window.setTimeout(() => map.resize(), 60);
-    const t2 = window.setTimeout(() => map.resize(), 280);
+    const t1 = window.setTimeout(() => map.invalidateSize({ animate: false }), 60);
+    const t2 = window.setTimeout(() => map.invalidateSize({ animate: false }), 320);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -228,11 +247,7 @@ export default function IndonesiaGuessMap({
   };
 
   const resetIndonesiaView = () => {
-    mapRef.current?.flyTo({
-      center: INDONESIA_CENTER,
-      zoom: isDesktop ? 4.0 : 3.5,
-      duration: 600,
-    });
+    mapRef.current?.flyTo(INDONESIA_CENTER, isDesktop ? 4.5 : 4.0, { duration: 0.55 });
   };
 
   const expandedDesktop = isDesktop && (hovered || pinned || largeSize);
@@ -276,7 +291,7 @@ export default function IndonesiaGuessMap({
         </div>
       )}
 
-      {/* Persistent Map Container (Desktop corner widget / Mobile bottom sheet) */}
+      {/* Persistent Map Container (Desktop expandable corner widget / Mobile bottom sheet) */}
       <div
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -290,7 +305,7 @@ export default function IndonesiaGuessMap({
               }`
         }`}
       >
-        {/* Mobile drawer handle + header */}
+        {/* Mobile drawer header */}
         {!isDesktop && (
           <div className="mb-2 flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
@@ -312,21 +327,24 @@ export default function IndonesiaGuessMap({
 
         {/* Map Frame */}
         <div
-          className={`relative w-full overflow-hidden rounded-2xl bg-[#15211C] shadow-[0_12px_36px_rgba(0,0,0,0.55)] border-2 ${
-            guess ? "border-[#E5A93B]/80" : "border-[#2A3D34]"
+          className={`relative w-full overflow-hidden rounded-2xl bg-[#AADAFF] shadow-[0_12px_36px_rgba(0,0,0,0.55)] border-2 ${
+            guess ? "border-[#E5A93B]/85" : "border-[#2A3D34]"
           } transition-all duration-300 ${
             isDesktop ? desktopHeightClass : "h-[54dvh] min-h-[290px]"
           }`}
         >
-          <div ref={mapContainerRef} className="h-full w-full" />
+          <div
+            ref={mapContainerRef}
+            className="jn-guess-map-canvas h-full w-full z-0"
+          />
 
           {/* Top-left Map Controls */}
-          <div className="absolute left-2.5 top-2.5 z-10 flex items-center gap-1.5">
+          <div className="absolute left-2.5 top-2.5 z-[500] flex items-center gap-1.5">
             <button
               type="button"
               onClick={resetIndonesiaView}
               title="Reset tampilan seluruh Indonesia"
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-[#111916]/90 px-2.5 text-[11px] font-semibold text-[#F5F2EB] shadow-md hover:bg-[#1E2B24] active:scale-95"
+              className="flex h-8 items-center gap-1.5 rounded-lg bg-[#111916]/92 px-2.5 text-[11px] font-semibold text-[#F5F2EB] shadow-md hover:bg-[#1E2B24] active:scale-95 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5 text-[#E5A93B]" />
               <span className="hidden sm:inline">Nusantara</span>
@@ -335,8 +353,8 @@ export default function IndonesiaGuessMap({
             <button
               type="button"
               onClick={() => setMapMode((m) => (m === "street" ? "satellite" : "street"))}
-              title="Ganti gaya peta (Jalan / Satelit)"
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-[#111916]/90 px-2.5 text-[11px] font-semibold text-[#F5F2EB] shadow-md hover:bg-[#1E2B24] active:scale-95"
+              title="Ganti gaya peta (Peta Jalan / Satelit)"
+              className="flex h-8 items-center gap-1.5 rounded-lg bg-[#111916]/92 px-2.5 text-[11px] font-semibold text-[#F5F2EB] shadow-md hover:bg-[#1E2B24] active:scale-95 cursor-pointer"
             >
               <Layers className="h-3.5 w-3.5 text-[#E5A93B]" />
               <span>{mapMode === "street" ? "Satelit" : "Peta Jalan"}</span>
@@ -345,15 +363,15 @@ export default function IndonesiaGuessMap({
 
           {/* Top-right Desktop Size & Pin Controls */}
           {isDesktop && (
-            <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5">
+            <div className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPinned((p) => !p)}
                 title={pinned ? "Lepas kunci ukuran peta" : "Kunci ukuran peta"}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg shadow-md transition-colors ${
+                className={`flex h-8 w-8 items-center justify-center rounded-lg shadow-md transition-colors cursor-pointer ${
                   pinned
                     ? "bg-[#E5A93B] text-[#111916]"
-                    : "bg-[#111916]/90 text-[#D9E2DC] hover:bg-[#1E2B24]"
+                    : "bg-[#111916]/92 text-[#D9E2DC] hover:bg-[#1E2B24]"
                 }`}
               >
                 {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
@@ -365,7 +383,7 @@ export default function IndonesiaGuessMap({
                   setPinned(true);
                 }}
                 title={largeSize ? "Kecilkan peta" : "Perbesar peta"}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#111916]/90 text-[#D9E2DC] shadow-md hover:bg-[#1E2B24]"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#111916]/92 text-[#D9E2DC] shadow-md hover:bg-[#1E2B24] cursor-pointer"
               >
                 {largeSize ? (
                   <Minimize2 className="h-3.5 w-3.5" />
@@ -376,9 +394,9 @@ export default function IndonesiaGuessMap({
             </div>
           )}
 
-          {/* Subtle coordinate hint when pin placed */}
+          {/* Crisp coordinate readout when pin placed */}
           {guess && (
-            <div className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-md bg-[#111916]/88 px-2 py-0.5 font-mono text-[10px] text-[#E5A93B] shadow">
+            <div className="pointer-events-none absolute bottom-6 left-2.5 z-[500] rounded-md bg-[#111916]/90 px-2 py-0.5 font-mono text-[10px] text-[#E5A93B] shadow">
               {guess.lat.toFixed(4)}, {guess.lng.toFixed(4)}
             </div>
           )}
