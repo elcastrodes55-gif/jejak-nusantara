@@ -1,0 +1,158 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+:root {
+  --bg-deep: #0b120f;
+  --surface-ink: #111916;
+  --surface-raise: #19251f;
+  --surface-well: #090f0c;
+  --accent-crimson: #d94b38;
+  --accent-gold: #e5a93b;
+  --accent-emerald: #2f9e66;
+  --text-bone: #f5f2eb;
+  --text-sage: #9fb0a6;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: var(--bg-deep);
+    color: var(--text-bone);
+    font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-display {
+  font-family: var(--font-space), var(--font-jakarta), sans-serif;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Map Pin Drop & Ripple */
+.jn-pin-wrap {
+  position: relative;
+  width: 34px;
+  height: 44px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  animation: jnPinDrop 0.34s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.jn-pin-bounce {
+  animation: jnPinDrop 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.jn-pin-pulse {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 24px;
+  height: 12px;
+  margin-left: -12px;
+  border-radius: 50%;
+  border: 2px solid #d94b38;
+  opacity: 0;
+  animation: jnPinRipple 1.6s ease-out infinite;
+}
+
+@keyframes jnPinDrop {
+  0% {
+    transform: translateY(-20px) scale(0.75);
+    opacity: 0.4;
+  }
+  70% {
+    transform: translateY(2px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes jnPinRipple {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* MapLibre compact attribution styling so it stays clean on dark UI */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgba(14, 21, 18, 0.82) !important;
+  color: #c8d3cc !important;
+  border-radius: 8px !important;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact a {
+  color: #e5a93b !important;
+}
+
+.maplibregl-ctrl-group {
+  background-color: rgba(14, 21, 18, 0.9) !important;
+  border: 1.5px solid #26382f !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  background-color: transparent !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid #26382f !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+/* Tactile Audio Range Slider */
+.jn-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #24352c;
+  outline: none;
+  cursor: pointer;
+}
+
+.jn-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.jn-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #e5a93b;
+  border: 2px solid #0e1512;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.jn-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #e5a93b;
+  border: 2px solid #0e1512;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
