@@ -659,7 +659,7 @@ export default function GameShell() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] w-full overflow-hidden bg-[#FAF6EE] text-[#0E2A3B]">
+    <main className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#FAF6EE] text-[#0E2A3B]">
       {/* Global Modals */}
       <AuthAvatarModal
         open={authModalOpen}
@@ -788,9 +788,9 @@ export default function GameShell() {
                 className="max-w-lg space-y-5"
               >
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0E2A3B] bg-[#FFB800] px-3 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B]">
-                    <Sparkles className="h-3 w-3" />
-                    <span>Google Street View · Solo · Mabar · Duel</span>
+                  <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0E2A3B] bg-[#FFB800] px-3 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B]">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span>STREET VIEW 360° · SOLO · MABAR · DUEL</span>
                   </div>
                   <h1 className="font-display text-5xl sm:text-6xl font-black tracking-tight text-[#0E2A3B] leading-[0.96]">
                     Kaki<span className="text-[#FF5A36]">Gatal</span>
@@ -832,15 +832,15 @@ export default function GameShell() {
                         setMultiplayerTab("duel");
                         setMultiplayerHubOpen(true);
                       }}
-                      className="group flex items-center gap-3 rounded-2xl border-2 border-[#0E2A3B] bg-[#FFB800] px-4 py-3 text-left text-[#0E2A3B] shadow-[0_4px_0_#0E2A3B] hover:bg-[#FFC933] hover:-translate-y-0.5 active:translate-y-[2px] transition-all cursor-pointer"
+                      className="group flex items-center gap-3 rounded-2xl border-2 border-[#0E2A3B] bg-[#FFB800] px-3.5 py-3 text-left text-[#0E2A3B] shadow-[0_4px_0_#0E2A3B] hover:bg-[#FFC933] hover:-translate-y-0.5 active:translate-y-[2px] transition-all cursor-pointer"
                     >
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-white">
                         <Swords className="h-5 w-5 text-[#FF5A36]" strokeWidth={2.5} />
                       </div>
                       <div className="min-w-0">
                         <div className="font-display text-sm font-black">Duel 1v1</div>
-                        <div className="text-[11px] font-bold text-[#0E2A3B]/75 truncate">
-                          6.000 HP Live
+                        <div className="text-[11px] font-bold text-[#0E2A3B]/80 truncate">
+                          6.000 HP
                         </div>
                       </div>
                     </button>
