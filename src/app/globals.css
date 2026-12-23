@@ -2,22 +2,22 @@
 @import "leaflet/dist/leaflet.css";
 
 :root {
-  --bg-obsidian: #0d1015;
-  --surface-panel: #141820;
-  --surface-elevated: #1c212c;
-  --accent-primary: #e5483b;
-  --accent-hit: #2ea067;
-  --accent-gold: #f0b429;
-  --text-main: #f4f5f7;
-  --text-muted: #8b93a1;
+  --bg-cream: #faf6ee;
+  --surface-paper: #fffdf9;
+  --ink-navy: #0e2a3b;
+  --accent-coral: #ff5a36;
+  --accent-gold: #ffb800;
+  --accent-teal: #0ea5a4;
+  --accent-emerald: #10b981;
+  --text-muted: #4a6475;
 }
 
 @layer base {
   html,
   body {
     height: 100%;
-    background-color: var(--bg-obsidian);
-    color: var(--text-main);
+    background-color: var(--bg-cream);
+    color: var(--ink-navy);
     font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
@@ -33,9 +33,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Quiet 2px loading shimmer bar */
+/* Subtle topographic Nusantara map dot texture for sunlit panels */
+.kg-topo-bg {
+  background-image: radial-gradient(rgba(14, 42, 59, 0.08) 1.2px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+/* Quiet progress shimmer bar */
 .jn-indeterminate-bar {
-  animation: jnSlideBar 1.2s ease-in-out infinite;
+  animation: jnSlideBar 1.15s ease-in-out infinite;
 }
 
 @keyframes jnSlideBar {
@@ -60,29 +66,29 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: jnPinDrop 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  animation: jnPinDrop 0.3s cubic-bezier(0.22, 1.4, 0.36, 1) both;
 }
 
 .jn-pin-pulse {
   position: absolute;
   bottom: 2px;
   left: 50%;
-  width: 20px;
-  height: 9px;
-  margin-left: -10px;
+  width: 22px;
+  height: 10px;
+  margin-left: -11px;
   border-radius: 50%;
-  border: 2px solid #e5483b;
+  border: 2.5px solid #ff5a36;
   opacity: 0;
-  animation: jnPinRipple 1.5s ease-out infinite;
+  animation: jnPinRipple 1.4s ease-out infinite;
 }
 
 @keyframes jnPinDrop {
   0% {
-    transform: translateY(-16px) scale(0.75);
+    transform: translateY(-18px) scale(0.7);
     opacity: 0.45;
   }
-  70% {
-    transform: translateY(2px) scale(1.06);
+  65% {
+    transform: translateY(3px) scale(1.08);
     opacity: 1;
   }
   100% {
@@ -94,10 +100,10 @@
 @keyframes jnPinRipple {
   0% {
     transform: scale(0.45);
-    opacity: 0.78;
+    opacity: 0.85;
   }
   100% {
-    transform: scale(2.15);
+    transform: scale(2.25);
     opacity: 0;
   }
 }
@@ -118,73 +124,75 @@
 }
 
 .leaflet-control-attribution {
-  background: rgba(15, 17, 21, 0.72) !important;
-  color: #cbd5e1 !important;
+  background: rgba(14, 42, 59, 0.78) !important;
+  color: #faf6ee !important;
   font-size: 9px !important;
-  padding: 1px 5px !important;
-  border-radius: 4px 0 0 0 !important;
+  padding: 1px 6px !important;
+  border-radius: 6px 0 0 0 !important;
 }
 
 .leaflet-control-attribution a {
-  color: #e2e8f0 !important;
+  color: #ffb800 !important;
 }
 
 .leaflet-bar {
-  border: none !important;
-  border-radius: 8px !important;
+  border: 2px solid #0e2a3b !important;
+  border-radius: 10px !important;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 3px 0 #0e2a3b !important;
 }
 
 .leaflet-bar a {
-  background-color: rgba(15, 17, 21, 0.9) !important;
-  color: #f4f5f7 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background-color: #faf6ee !important;
+  color: #0e2a3b !important;
+  border-bottom: 1.5px solid rgba(14, 42, 59, 0.16) !important;
   width: 32px !important;
   height: 32px !important;
   line-height: 30px !important;
   font-size: 16px !important;
+  font-weight: 800 !important;
 }
 
 .leaflet-bar a:hover {
-  background-color: #1f2430 !important;
-  color: #ffffff !important;
+  background-color: #ffb800 !important;
+  color: #0e2a3b !important;
 }
 
-/* Sleek Studio Audio Slider */
+/* Tactile KakiGatal Audio Slider */
 .jn-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 5px;
+  height: 7px;
   border-radius: 999px;
-  background: #272d3a;
+  background: #e2dac9;
+  border: 1.5px solid #0e2a3b;
   outline: none;
   cursor: pointer;
 }
 
 .jn-slider:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .jn-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #e5483b;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  background: #ff5a36;
+  border: 2.5px solid #0e2a3b;
+  box-shadow: 0 2px 0 #0e2a3b;
   cursor: pointer;
 }
 
 .jn-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #e5483b;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  background: #ff5a36;
+  border: 2.5px solid #0e2a3b;
+  box-shadow: 0 2px 0 #0e2a3b;
   cursor: pointer;
 }

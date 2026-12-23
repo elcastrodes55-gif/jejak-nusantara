@@ -155,21 +155,21 @@ export default function MenuScenicBackdrop() {
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#0D1015]">
-      <div ref={mountRef} className="h-full w-full scale-[1.02] brightness-[0.82] saturate-[0.95]" />
-      {/* Asymmetric Steam-menu cinematic gradient scrim: rich dark left for crisp typography, open vista on right */}
+    <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#DDF4F5]">
+      <div ref={mountRef} className="h-full w-full scale-[1.03] brightness-[0.96] saturate-[1.08]" />
+      {/* Sunlit Nusantara coastal scrim: bright warm cream left for crisp tactile menu, sunlit live 360° Indonesia vista on right */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            "linear-gradient(95deg, rgba(11,13,18,0.92) 0%, rgba(11,13,18,0.74) 38%, rgba(11,13,18,0.28) 74%, rgba(11,13,18,0.46) 100%)",
+            "linear-gradient(102deg, rgba(250,246,238,0.95) 0%, rgba(250,246,238,0.88) 42%, rgba(221,244,245,0.44) 72%, rgba(14,42,59,0.28) 100%)",
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            "linear-gradient(180deg, rgba(11,13,18,0.45) 0%, rgba(11,13,18,0) 28%, rgba(11,13,18,0) 70%, rgba(11,13,18,0.82) 100%)",
+            "linear-gradient(180deg, rgba(250,246,238,0.42) 0%, rgba(250,246,238,0) 26%, rgba(14,42,59,0.08) 78%, rgba(14,42,59,0.34) 100%)",
         }}
       />
     </div>

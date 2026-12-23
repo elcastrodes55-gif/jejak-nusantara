@@ -5,7 +5,7 @@ import {
   UrbanSamplingZone,
   isWithinIndonesiaBounds,
 } from "./regions";
-import { SealedRoundPayload, SealedStepPayload, sealPayload } from "./cryptoToken";
+import { SealedRoundPayload, SealedStepPayload, sealPayload, unsealPayload } from "./cryptoToken";
 
 const SINGLE_IMAGE_RPC =
   "https://maps.googleapis.com/$rpc/google.internal.maps.mapsjs.v1.MapsJsInternalService/SingleImageSearch";
@@ -54,7 +54,7 @@ function shuffleCrypto<T>(arr: T[]): T[] {
 }
 
 export function hashZoneKey(key: string): string {
-  return crypto.createHash("sha256").update(`jn-zone-v2:${key}`).digest("hex").slice(0, 10);
+  return crypto.createHash("sha256").update(`kg-zone-v3:${key}`).digest("hex").slice(0, 10);
 }
 
 function pickWeightedZones(
@@ -66,23 +66,37 @@ function pickWeightedZones(
 
   if (mapId === "manado") {
     pool = INDONESIA_URBAN_ZONES.filter((z) => z.isManado);
+  } else if (mapId === "sulut") {
+    // Evenly balance all of Sulawesi Utara: Manado (2 rotating kecamatan slots) + Tomohon, Bitung, Minahasa, Minut, Minsel, Mitra, Kotamobagu, Bolmong!
+    const manadoZones = shuffleCrypto(INDONESIA_URBAN_ZONES.filter((z) => z.isManado));
+    const otherSulut = INDONESIA_URBAN_ZONES.filter((z) => z.isSulut && !z.isManado);
+    pool = [
+      { ...manadoZones[0], id: "sulut_mdo_a", weight: 1.5 },
+      { ...manadoZones[1], id: "sulut_mdo_b", weight: 1.1 },
+      ...otherSulut,
+    ];
   } else if (mapId === "sulawesi") {
-    // Keep Manado represented cleanly as 1 equal city hub alongside Tomohon, Bitung, Gorontalo, Palu, Mamuju, Makassar, Kendari, etc.
+    // Keep Manado & Sulut balanced alongside Gorontalo, Palu, Mamuju, Makassar, Kendari, etc.
     const manadoZones = INDONESIA_URBAN_ZONES.filter((z) => z.isManado);
     const otherSulawesi = INDONESIA_URBAN_ZONES.filter(
-      (z) => z.regionGroup === "sulawesi" && !z.isManado && z.province !== "Maluku Utara"
+      (z) =>
+        z.regionGroup === "sulawesi" &&
+        !z.isManado &&
+        z.province !== "Maluku Utara" &&
+        !z.id.startsWith("sulut_")
     );
-    // Pick 1 random Manado kecamatan per draw with strong city weight (~2.0) so Manado always appears fairly in Sulawesi!
     const randomManado = manadoZones[crypto.randomInt(0, manadoZones.length)];
     pool = [
       { ...randomManado, id: "sul_manado_hub", city: "Manado", weight: 2.0 },
       ...otherSulawesi,
     ];
   } else if (mapId === "indonesia") {
-    // Balanced across all island groups; condense Manado's 10 kecamatan into 1 random Manado slot so Sulawesi stays balanced
+    // Balanced across all island groups; condense Manado & extra Sulut regencies cleanly
     const manadoZones = INDONESIA_URBAN_ZONES.filter((z) => z.isManado);
     const randomManado = manadoZones[crypto.randomInt(0, manadoZones.length)];
-    const nonManado = INDONESIA_URBAN_ZONES.filter((z) => !z.isManado);
+    const nonManado = INDONESIA_URBAN_ZONES.filter(
+      (z) => !z.isManado && !z.id.startsWith("sulut_")
+    );
     const fullPool = [
       { ...randomManado, id: "id_manado_hub", city: "Manado", weight: 1.5 },
       ...nonManado,
@@ -499,5 +513,26 @@ export async function resolveGsvStep(panoId: string): Promise<GsvPanoramaView | 
     tileSize: meta.tileSize,
     zoomSizes: meta.zoomSizes,
     links: toSealedLinks(meta.links),
+  };
+}
+
+export async function discoverMultiplayerRoundPayload(mapId: MapRegionId) {
+  const round = await discoverRandomGsvRound({ mapId });
+  const secret = unsealPayload<SealedRoundPayload>(round.roundToken);
+  if (!secret) {
+    throw new Error("Gagal menyiapkan koordinat ronde multiplayer.");
+  }
+  const addressParts = [secret.street, secret.city, secret.province].filter(Boolean);
+  return {
+    panoId: round.panoId,
+    panoHeading: round.heading,
+    tileSize: round.tileSize,
+    zoomSizes: round.zoomSizes,
+    links: round.links,
+    actualLat: secret.lat,
+    actualLng: secret.lng,
+    city: secret.city,
+    province: secret.province,
+    addressLabel: addressParts.join(", ") || `${secret.city}, ${secret.province}`,
   };
 }

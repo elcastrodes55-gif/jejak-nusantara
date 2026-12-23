@@ -28,58 +28,58 @@ export default function CompassBar({ headingDeg }: CompassBarProps) {
 
   return (
     <div className="pointer-events-none flex flex-col items-center select-none">
-      {/* Sleek frameless AAA/Steam compass strip with gradient mask */}
-      <div
-        className="relative h-8 w-[210px] sm:w-[270px] overflow-hidden"
-        style={{
-          maskImage:
-            "linear-gradient(90deg, transparent 0%, black 18%, black 82%, transparent 100%)",
-          WebkitMaskImage:
-            "linear-gradient(90deg, transparent 0%, black 18%, black 82%, transparent 100%)",
-        }}
-      >
-        {/* Center pointer chevron */}
-        <div className="absolute left-1/2 top-0 z-20 h-1.5 w-[2px] -translate-x-1/2 bg-[#E5483B]" />
-
-        {/* Sliding degree ticks */}
+      <div className="rounded-full border-2 border-[#0E2A3B]/80 bg-[#0E2A3B]/78 px-2 py-0.5 shadow-[0_4px_14px_rgba(14,42,59,0.45)]">
         <div
-          className="absolute left-1/2 top-0 h-full will-change-transform"
+          className="relative h-7 w-[196px] sm:w-[250px] overflow-hidden"
           style={{
-            transform: `translate3d(${-(norm * PX_PER_DEG).toFixed(1)}px, 0, 0)`,
+            maskImage:
+              "linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)",
+            WebkitMaskImage:
+              "linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%)",
           }}
         >
-          {ticks.map((deg) => {
-            const mod = ((deg % 360) + 360) % 360;
-            const cardinal = CARDINALS[mod];
-            return (
-              <div
-                key={deg}
-                className="absolute top-0 flex h-full -translate-x-1/2 flex-col items-center justify-center"
-                style={{ left: `${deg * PX_PER_DEG}px` }}
-              >
-                {cardinal ? (
-                  <span
-                    className={`font-mono font-bold tracking-wider drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] ${
-                      cardinal.isNorth
-                        ? "text-[13px] text-[#E5483B]"
-                        : cardinal.major
-                        ? "text-[12px] text-white"
-                        : "text-[10px] text-white/70"
-                    }`}
-                  >
-                    {cardinal.label}
-                  </span>
-                ) : (
-                  <span className="h-2 w-[1.5px] rounded-full bg-white/45 shadow-sm" />
-                )}
-              </div>
-            );
-          })}
+          {/* Center coral-gold pointer */}
+          <div className="absolute left-1/2 top-0 z-20 h-2 w-[3px] -translate-x-1/2 rounded-b bg-[#FFB800]" />
+
+          {/* Sliding degree ticks */}
+          <div
+            className="absolute left-1/2 top-0 h-full will-change-transform"
+            style={{
+              transform: `translate3d(${-(norm * PX_PER_DEG).toFixed(1)}px, 0, 0)`,
+            }}
+          >
+            {ticks.map((deg) => {
+              const mod = ((deg % 360) + 360) % 360;
+              const cardinal = CARDINALS[mod];
+              return (
+                <div
+                  key={deg}
+                  className="absolute top-0 flex h-full -translate-x-1/2 flex-col items-center justify-center"
+                  style={{ left: `${deg * PX_PER_DEG}px` }}
+                >
+                  {cardinal ? (
+                    <span
+                      className={`font-mono font-extrabold tracking-wider ${
+                        cardinal.isNorth
+                          ? "text-[13px] text-[#FF5A36]"
+                          : cardinal.major
+                          ? "text-[12px] text-[#FAF6EE]"
+                          : "text-[10px] text-[#7DD3FC]"
+                      }`}
+                    >
+                      {cardinal.label}
+                    </span>
+                  ) : (
+                    <span className="h-2 w-[1.5px] rounded-full bg-white/40" />
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Subtle numeric degree */}
-      <span className="mt-[-2px] font-mono text-[10px] font-semibold tracking-widest text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+      <span className="mt-0.5 rounded-md bg-[#0E2A3B]/75 px-1.5 font-mono text-[10px] font-bold tracking-widest text-[#FFB800]">
         {String(Math.round(norm)).padStart(3, "0")}°
       </span>
     </div>

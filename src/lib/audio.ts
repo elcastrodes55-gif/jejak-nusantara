@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * Studio-Grade Procedural Web Audio Engine for Jejak Nusantara.
- * Uses a synthesized true stereo Hall Reverb (ConvolverNode), warm Rhodes electric piano
- * chord progressions, gentle sub-bass, and delicate acoustic kalimba plucks for relaxing,
- * modern Steam-game BGM, plus tactile foley SFX. Zero external audio files, zero latency.
+ * KakiGatal Studio WebAudio Engine
+ * Vibrant Nusantara adventure BGM (Rhodes chords + pentatonic marimba/angklung + soft groove)
+ * and juicy, tactile Nintendo-inspired synthesized SFX with stereo hall reverb.
  */
 
 export interface AudioSettings {
@@ -14,98 +13,84 @@ export interface AudioSettings {
   sfxVolume: number; // 0..1
 }
 
-const STORAGE_KEY = "jejak_nusantara_audio_v2";
+const STORAGE_KEY = "kakigatal_audio_v3";
 
-// Lush warm D-major / B-minor lo-fi ambient chord progressions (Hz)
-const CHORD_PROGRESSIONS: Array<{ bass: number; notes: number[]; melody: number[] }> = [
-  // Dmaj9 (D3, F#3, A3, C#4, E4)
-  { bass: 73.42, notes: [146.83, 185.0, 220.0, 277.18, 329.63], melody: [587.33, 659.25, 739.99, 880.0] },
-  // Bm9 (B2, D3, F#3, A3, C#4)
-  { bass: 61.74, notes: [123.47, 146.83, 185.0, 220.0, 277.18], melody: [554.37, 587.33, 739.99, 987.77] },
-  // Gmaj9 (G2, B2, D3, F#3, A3)
-  { bass: 98.0, notes: [196.0, 246.94, 293.66, 369.99, 440.0], melody: [587.33, 739.99, 880.0, 987.77] },
-  // A6add9 (A2, C#3, E3, F#3, B3)
-  { bass: 110.0, notes: [220.0, 277.18, 329.63, 369.99, 493.88], melody: [659.25, 739.99, 880.0, 1108.73] },
-  // F#m7 (F#2, A2, C#3, E3, A3)
-  { bass: 92.5, notes: [185.0, 220.0, 277.18, 329.63, 440.0], melody: [554.37, 659.25, 739.99, 880.0] },
-  // Em9 (E2, G2, B2, D3, F#3)
-  { bass: 82.41, notes: [164.81, 196.0, 246.94, 293.66, 369.99], melody: [493.88, 587.33, 659.25, 739.99] },
-  // Gmaj7 (G2, B2, D3, F#3, B3)
-  { bass: 98.0, notes: [196.0, 246.94, 293.66, 369.99, 493.88], melody: [587.33, 659.25, 739.99, 987.77] },
-  // A9sus4 (A2, D3, E3, G3, B3)
-  { bass: 110.0, notes: [220.0, 293.66, 329.63, 392.0, 493.88], melody: [587.33, 659.25, 880.0, 987.77] },
+const DEFAULT_SETTINGS: AudioSettings = {
+  bgmEnabled: true,
+  sfxEnabled: true,
+  bgmVolume: 0.34,
+  sfxVolume: 0.72,
+};
+
+// Warm tropical adventure progression (Fmaj7 -> Em7 -> Dm9 -> Cmaj7 -> Bbmaj7 -> Am7 -> Gm9 -> C13)
+const PROGRESSION: number[][] = [
+  [174.61, 220.0, 261.63, 329.63],
+  [164.81, 196.0, 246.94, 293.66],
+  [146.83, 220.0, 261.63, 329.63],
+  [130.81, 196.0, 246.94, 329.63],
+  [233.08, 293.66, 349.23, 440.0],
+  [220.0, 261.63, 329.63, 392.0],
+  [196.0, 233.08, 293.66, 349.23],
+  [130.81, 196.0, 233.08, 329.63],
 ];
 
-function createStereoHallImpulse(ctx: AudioContext, durationSec = 2.2, decay = 2.6): AudioBuffer {
-  const sampleRate = ctx.sampleRate;
-  const length = Math.floor(sampleRate * durationSec);
-  const impulse = ctx.createBuffer(2, length, sampleRate);
+// Playful Indonesian Pelog/Major pentatonic marimba motif
+const MARIMBA_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
 
-  for (let ch = 0; ch < 2; ch++) {
-    const channelData = impulse.getChannelData(ch);
-    let lp = 0;
-    for (let i = 0; i < length; i++) {
-      const t = i / length;
-      const white = Math.random() * 2 - 1;
-      // Smooth warm low-pass filtering inside the impulse tail
-      lp = lp * 0.72 + white * 0.28;
-      const env = Math.pow(1 - t, decay);
-      // Gentle pre-delay fade-in over first 18ms
-      const fadeIn = Math.min(1, i / (sampleRate * 0.018));
-      channelData[i] = lp * env * fadeIn * 0.45;
-    }
-  }
-  return impulse;
-}
-
-class StudioAudioEngine {
+class KakiGatalAudioEngine {
   private ctx: AudioContext | null = null;
-  private bgmGain: GainNode | null = null;
-  private sfxGain: GainNode | null = null;
-  private bgmReverb: ConvolverNode | null = null;
-  private sfxReverb: ConvolverNode | null = null;
+  private bgmBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private reverbSend: GainNode | null = null;
   private bgmTimer: number | null = null;
-  private bgmRunning = false;
-  private chordIndex = 0;
-  private lastHoverAt = 0;
-
-  private settings: AudioSettings = {
-    bgmEnabled: true,
-    sfxEnabled: true,
-    bgmVolume: 0.45,
-    sfxVolume: 0.65,
-  };
+  private stepIdx = 0;
+  private settings: AudioSettings = { ...DEFAULT_SETTINGS };
+  private listeners = new Set<(s: AudioSettings) => void>();
+  private unlocked = false;
 
   constructor() {
     if (typeof window !== "undefined") {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as Partial<AudioSettings>;
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
           this.settings = {
-            bgmEnabled: parsed.bgmEnabled ?? true,
-            sfxEnabled: parsed.sfxEnabled ?? true,
-            bgmVolume: typeof parsed.bgmVolume === "number" ? parsed.bgmVolume : 0.45,
-            sfxVolume: typeof parsed.sfxVolume === "number" ? parsed.sfxVolume : 0.65,
+            bgmEnabled:
+              typeof parsed.bgmEnabled === "boolean"
+                ? parsed.bgmEnabled
+                : DEFAULT_SETTINGS.bgmEnabled,
+            sfxEnabled:
+              typeof parsed.sfxEnabled === "boolean"
+                ? parsed.sfxEnabled
+                : DEFAULT_SETTINGS.sfxEnabled,
+            bgmVolume:
+              typeof parsed.bgmVolume === "number"
+                ? Math.min(1, Math.max(0, parsed.bgmVolume))
+                : DEFAULT_SETTINGS.bgmVolume,
+            sfxVolume:
+              typeof parsed.sfxVolume === "number"
+                ? Math.min(1, Math.max(0, parsed.sfxVolume))
+                : DEFAULT_SETTINGS.sfxVolume,
           };
         }
       } catch {
-        // ignore
+        // ignore storage errors
       }
     }
   }
 
-  public getSettings(): AudioSettings {
-    return { ...this.settings };
-  }
-
-  private persist(): void {
-    if (typeof window === "undefined") return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
-    } catch {
-      // ignore
+  private buildImpulseResponse(ctx: AudioContext, durationSec = 1.6): AudioBuffer {
+    const rate = ctx.sampleRate;
+    const length = Math.floor(rate * durationSec);
+    const impulse = ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        const decay = Math.pow(1 - i / length, 2.7);
+        data[i] = (Math.random() * 2 - 1) * decay * 0.4;
+      }
     }
+    return impulse;
   }
 
   private ensureContext(): AudioContext | null {
@@ -115,476 +100,392 @@ class StudioAudioEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
-      const ctx = new AudioCtx();
+      this.ctx = new AudioCtx();
 
-      const masterComp = ctx.createDynamicsCompressor();
-      masterComp.threshold.value = -14;
-      masterComp.knee.value = 18;
-      masterComp.ratio.value = 3.2;
-      masterComp.connect(ctx.destination);
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 14;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.2;
+      comp.connect(this.ctx.destination);
 
-      const bgmGain = ctx.createGain();
-      bgmGain.gain.value = this.settings.bgmEnabled ? this.settings.bgmVolume * 0.58 : 0;
-      bgmGain.connect(masterComp);
+      const convolver = this.ctx.createConvolver();
+      convolver.buffer = this.buildImpulseResponse(this.ctx, 1.5);
+      const wetGain = this.ctx.createGain();
+      wetGain.gain.value = 0.24;
+      convolver.connect(wetGain);
+      wetGain.connect(comp);
 
-      const sfxGain = ctx.createGain();
-      sfxGain.gain.value = this.settings.sfxEnabled ? this.settings.sfxVolume * 0.72 : 0;
-      sfxGain.connect(masterComp);
+      this.reverbSend = this.ctx.createGain();
+      this.reverbSend.gain.value = 1.0;
+      this.reverbSend.connect(convolver);
 
-      // True stereo hall reverb buses
-      const impulse = createStereoHallImpulse(ctx, 2.3, 2.5);
+      this.bgmBus = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 2800;
+      this.bgmBus.connect(lp);
+      lp.connect(comp);
+      lp.connect(this.reverbSend);
 
-      const bgmReverb = ctx.createConvolver();
-      bgmReverb.buffer = impulse;
-      const bgmWet = ctx.createGain();
-      bgmWet.gain.value = 0.48;
-      bgmReverb.connect(bgmWet);
-      bgmWet.connect(bgmGain);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.connect(comp);
 
-      const sfxReverb = ctx.createConvolver();
-      sfxReverb.buffer = impulse;
-      const sfxWet = ctx.createGain();
-      sfxWet.gain.value = 0.22;
-      sfxReverb.connect(sfxWet);
-      sfxWet.connect(sfxGain);
-
-      this.ctx = ctx;
-      this.bgmGain = bgmGain;
-      this.sfxGain = sfxGain;
-      this.bgmReverb = bgmReverb;
-      this.sfxReverb = sfxReverb;
+      this.applyGains();
     }
-
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
 
-  public unlock(): void {
-    const ctx = this.ensureContext();
-    if (ctx && this.settings.bgmEnabled && !this.bgmRunning) {
-      this.startBgm();
+  private applyGains() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.bgmBus) {
+      const v = this.settings.bgmEnabled ? this.settings.bgmVolume * 0.34 : 0.0001;
+      this.bgmBus.gain.cancelScheduledValues(now);
+      this.bgmBus.gain.setTargetAtTime(v, now, 0.14);
+    }
+    if (this.sfxBus) {
+      const v = this.settings.sfxEnabled ? this.settings.sfxVolume * 0.85 : 0.0001;
+      this.sfxBus.gain.cancelScheduledValues(now);
+      this.sfxBus.gain.setTargetAtTime(v, now, 0.03);
     }
   }
 
-  public updateSettings(partial: Partial<AudioSettings>): AudioSettings {
-    this.settings = { ...this.settings, ...partial };
+  private persist() {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
+    } catch {
+      // ignore
+    }
+    this.listeners.forEach((cb) => cb({ ...this.settings }));
+  }
+
+  public getSettings(): AudioSettings {
+    return { ...this.settings };
+  }
+
+  public subscribe(cb: (s: AudioSettings) => void): () => void {
+    this.listeners.add(cb);
+    cb({ ...this.settings });
+    return () => this.listeners.delete(cb);
+  }
+
+  public unlock() {
+    this.unlocked = true;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.settings.bgmEnabled && this.bgmTimer === null) {
+      this.startBgmLoop();
+    }
+  }
+
+  public updateSettings(patch: Partial<AudioSettings>) {
+    this.settings = { ...this.settings, ...patch };
+    this.ensureContext();
+    this.applyGains();
+    if (this.settings.bgmEnabled && this.unlocked) {
+      this.startBgmLoop();
+    } else if (!this.settings.bgmEnabled) {
+      this.stopBgmLoop();
+    }
     this.persist();
-
-    const ctx = this.ctx;
-    if (ctx && this.bgmGain && this.sfxGain) {
-      const now = ctx.currentTime;
-      this.bgmGain.gain.cancelScheduledValues(now);
-      this.bgmGain.gain.setTargetAtTime(
-        this.settings.bgmEnabled ? this.settings.bgmVolume * 0.58 : 0,
-        now,
-        0.16
-      );
-      this.sfxGain.gain.cancelScheduledValues(now);
-      this.sfxGain.gain.setTargetAtTime(
-        this.settings.sfxEnabled ? this.settings.sfxVolume * 0.72 : 0,
-        now,
-        0.04
-      );
-    }
-
-    if (this.settings.bgmEnabled) {
-      this.ensureContext();
-      if (!this.bgmRunning) this.startBgm();
-    } else {
-      this.stopBgm();
-    }
-
-    return this.getSettings();
   }
 
-  public startBgm(): void {
-    if (this.bgmRunning || !this.settings.bgmEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.bgmGain) return;
+  public toggleMuteAll() {
+    const anyOn = this.settings.bgmEnabled || this.settings.sfxEnabled;
+    this.updateSettings({ bgmEnabled: !anyOn, sfxEnabled: !anyOn });
+  }
 
-    this.bgmRunning = true;
+  private playRhodesNote(freq: number, startTime: number, dur: number, peak: number) {
+    if (!this.ctx || !this.bgmBus) return;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc1.type = "sine";
+    osc2.type = "triangle";
+    osc1.frequency.setValueAtTime(freq, startTime);
+    osc2.frequency.setValueAtTime(freq * 2, startTime);
 
-    const playNextBar = () => {
-      if (!this.bgmRunning || !this.ctx || !this.bgmGain) return;
-      if (this.ctx.state === "running") {
-        const chord = CHORD_PROGRESSIONS[this.chordIndex % CHORD_PROGRESSIONS.length];
-        this.playRhodesBar(chord);
-        this.chordIndex = (this.chordIndex + 1) % CHORD_PROGRESSIONS.length;
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.16, startTime);
+    g2.gain.exponentialRampToValueAtTime(0.008, startTime + 0.42);
+
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(peak, startTime + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    osc1.connect(g);
+    osc2.connect(g2);
+    g2.connect(g);
+    g.connect(this.bgmBus);
+    osc1.start(startTime);
+    osc2.start(startTime);
+    osc1.stop(startTime + dur + 0.05);
+    osc2.stop(startTime + dur + 0.05);
+  }
+
+  private playMarimbaNote(freq: number, startTime: number, peak: number) {
+    if (!this.ctx || !this.bgmBus) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, startTime);
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(peak, startTime + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.45);
+    osc.connect(g);
+    g.connect(this.bgmBus);
+    osc.start(startTime);
+    osc.stop(startTime + 0.5);
+  }
+
+  private playSoftShaker(startTime: number, gainPeak: number) {
+    if (!this.ctx || !this.bgmBus) return;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.045), this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (d.length * 0.35));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 5200;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gainPeak, startTime);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.bgmBus);
+    src.start(startTime);
+  }
+
+  private startBgmLoop() {
+    if (this.bgmTimer !== null || typeof window === "undefined") return;
+    const scheduleBar = () => {
+      if (!this.settings.bgmEnabled || !this.ctx || !this.bgmBus) return;
+      const now = this.ctx.currentTime + 0.05;
+      const chord = PROGRESSION[this.stepIdx % PROGRESSION.length];
+      const barDur = 2.6;
+
+      // Warm Rhodes chord pad
+      chord.forEach((f, idx) => {
+        this.playRhodesNote(f, now + idx * 0.032, barDur * 1.15, 0.075);
+      });
+
+      // Soft bass pulse
+      this.playRhodesNote(chord[0] / 2, now, 1.4, 0.09);
+
+      // Gentle rhythmic shaker & tropical marimba accents
+      for (let b = 0; b < 4; b++) {
+        this.playSoftShaker(now + b * (barDur / 4), b % 2 === 0 ? 0.026 : 0.014);
       }
-      // 4.4s per serene bar (~55 BPM spacious chill lounge feel)
-      this.bgmTimer = window.setTimeout(playNextBar, 4400);
+
+      const m1 = MARIMBA_SCALE[(this.stepIdx * 2 + 1) % MARIMBA_SCALE.length];
+      const m2 = MARIMBA_SCALE[(this.stepIdx * 3 + 2) % MARIMBA_SCALE.length];
+      this.playMarimbaNote(m1, now + 0.65, 0.052);
+      if (this.stepIdx % 2 === 0) {
+        this.playMarimbaNote(m2, now + 1.62, 0.044);
+      }
+
+      this.stepIdx += 1;
     };
 
-    this.bgmTimer = window.setTimeout(playNextBar, 250);
+    scheduleBar();
+    this.bgmTimer = window.setInterval(scheduleBar, 2600);
   }
 
-  public stopBgm(): void {
-    this.bgmRunning = false;
+  private stopBgmLoop() {
     if (this.bgmTimer !== null) {
-      window.clearTimeout(this.bgmTimer);
+      window.clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
   }
 
-  private playRhodesBar(chord: { bass: number; notes: number[]; melody: number[] }): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.bgmGain) return;
+  // ==================== JUICY GAME FOLEY SFX ====================
+
+  private tone(
+    freqStart: number,
+    freqEnd: number,
+    dur: number,
+    type: OscillatorType,
+    peak: number,
+    delay = 0,
+    withReverb = false
+  ) {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus) return;
+    const now = ctx.currentTime + delay;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+    }
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.007);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    if (withReverb && this.reverbSend) g.connect(this.reverbSend);
+
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  }
+
+  /** Crisp marimba wooden hover blip */
+  public playHover() {
+    this.tone(720, 880, 0.042, "sine", 0.065);
+  }
+
+  /** Tactile Nintendo-style menu pop-click */
+  public playClick() {
+    this.tone(540, 290, 0.055, "triangle", 0.16);
+    this.tone(1180, 920, 0.03, "sine", 0.07, 0.005);
+  }
+
+  /** Satisfying bouncy rubber-pin plop when dropping guess marker */
+  public playPinDrop() {
+    this.tone(420, 155, 0.075, "sine", 0.22);
+    this.tone(740, 1080, 0.095, "triangle", 0.14, 0.025, true);
+  }
+
+  /** Smooth road-glide whoosh when walking along Google Street View */
+  public playStep() {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus) return;
     const now = ctx.currentTime;
 
-    // 1. Warm sub-bass root pulse
-    const bassOsc = ctx.createOscillator();
-    const bassFilter = ctx.createBiquadFilter();
-    const bassEnv = ctx.createGain();
-    bassOsc.type = "triangle";
-    bassOsc.frequency.setValueAtTime(chord.bass, now);
-    bassFilter.type = "lowpass";
-    bassFilter.frequency.value = 180;
-    bassEnv.gain.setValueAtTime(0.0001, now);
-    bassEnv.gain.linearRampToValueAtTime(0.19, now + 0.14);
-    bassEnv.gain.exponentialRampToValueAtTime(0.0001, now + 4.1);
-    bassOsc.connect(bassFilter);
-    bassFilter.connect(bassEnv);
-    bassEnv.connect(this.bgmGain);
-    bassOsc.start(now);
-    bassOsc.stop(now + 4.25);
+    const len = Math.floor(ctx.sampleRate * 0.15);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
 
-    // 2. Warm staggered Fender Rhodes chord voicing (fundamental + gentle bell tine)
-    chord.notes.forEach((freq, idx) => {
-      const t = now + idx * 0.055;
-      const fundamental = ctx.createOscillator();
-      const tine = ctx.createOscillator();
-      const toneFilter = ctx.createBiquadFilter();
-      const env = ctx.createGain();
-      const tineGain = ctx.createGain();
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(460, now);
+    bp.frequency.exponentialRampToValueAtTime(1650, now + 0.14);
+    bp.Q.value = 1.6;
 
-      fundamental.type = "sine";
-      tine.type = "triangle";
-      fundamental.frequency.setValueAtTime(freq, t);
-      // Slight lush stereo detune
-      fundamental.detune.value = (idx % 2 === 0 ? -2.5 : 2.5);
-      tine.frequency.setValueAtTime(freq * 2, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.045);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
-      toneFilter.type = "lowpass";
-      toneFilter.frequency.setValueAtTime(1400, t);
-      toneFilter.frequency.exponentialRampToValueAtTime(520, t + 3.2);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxBus);
+    src.start(now);
 
-      const amp = 0.085 - idx * 0.007;
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(amp, t + 0.025);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 4.15);
+    // Subtle crisp glide chime
+    this.tone(330, 440, 0.09, "sine", 0.06, 0.02);
+  }
 
-      tineGain.gain.setValueAtTime(0.0001, t);
-      tineGain.gain.linearRampToValueAtTime(amp * 0.28, t + 0.01);
-      tineGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  /** Kinetic round-intro broadcast stinger (whoosh + warm drum hit + bright chime) */
+  public playRoundIntro() {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus) return;
+    const now = ctx.currentTime;
 
-      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (panner) panner.pan.value = -0.35 + (idx / Math.max(1, chord.notes.length - 1)) * 0.7;
+    // Warm low punch drum
+    this.tone(150, 52, 0.22, "sine", 0.34, 0);
+    // Airy broadcast sweep
+    const len = Math.floor(ctx.sampleRate * 0.24);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(320, now);
+    bp.frequency.exponentialRampToValueAtTime(2400, now + 0.22);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxBus);
+    src.start(now);
 
-      fundamental.connect(toneFilter);
-      tine.connect(tineGain);
-      tineGain.connect(toneFilter);
-      toneFilter.connect(env);
+    // Bright tropical two-note call
+    this.tone(523.25, 523.25, 0.16, "triangle", 0.15, 0.08, true);
+    this.tone(783.99, 783.99, 0.28, "triangle", 0.18, 0.17, true);
+  }
 
-      if (panner) {
-        env.connect(panner);
-        panner.connect(this.bgmGain!);
-        if (this.bgmReverb) panner.connect(this.bgmReverb);
-      } else {
-        env.connect(this.bgmGain!);
-        if (this.bgmReverb) env.connect(this.bgmReverb);
-      }
+  /** Crisp odometer score roll-up tick */
+  public playScoreTick(ratio = 0.5) {
+    const f = 540 + Math.min(1, Math.max(0, ratio)) * 580;
+    this.tone(f, f * 1.06, 0.028, "triangle", 0.065);
+  }
 
-      fundamental.start(t);
-      tine.start(t);
-      fundamental.stop(t + 4.25);
-      tine.stop(t + 0.65);
-    });
-
-    // 3. Delicate sparse acoustic kalimba/harp melody notes drifting across the bar
-    const noteCount = Math.random() < 0.7 ? 2 : 1;
-    for (let m = 0; m < noteCount; m++) {
-      const offset = 1.15 + m * 1.45 + Math.random() * 0.35;
-      const t = now + offset;
-      const freq = chord.melody[Math.floor(Math.random() * chord.melody.length)];
-
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t);
-
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(0.055, t + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.85);
-
-      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      if (panner) panner.pan.value = (Math.random() - 0.5) * 0.75;
-
-      osc.connect(env);
-      if (panner) {
-        env.connect(panner);
-        panner.connect(this.bgmGain);
-        if (this.bgmReverb) panner.connect(this.bgmReverb);
-      } else {
-        env.connect(this.bgmGain);
-        if (this.bgmReverb) env.connect(this.bgmReverb);
-      }
-      osc.start(t);
-      osc.stop(t + 1.95);
+  /** Dramatic reveal stamp stinger tiered by accuracy */
+  public playReveal(score: number) {
+    if (score >= 4800) {
+      // Legendary 5K sparkle arpeggio
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+        this.tone(f, f, 0.42, "triangle", 0.2, i * 0.06, true);
+      });
+      this.tone(130.81, 65.4, 0.24, "sine", 0.26, 0);
+    } else if (score >= 3800) {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this.tone(f, f, 0.34, "triangle", 0.17, i * 0.065, true);
+      });
+    } else if (score >= 2000) {
+      [440, 554.37, 659.25].forEach((f, i) => {
+        this.tone(f, f, 0.28, "sine", 0.15, i * 0.075, true);
+      });
+    } else if (score >= 800) {
+      this.tone(392, 349.23, 0.22, "triangle", 0.13, 0, true);
+      this.tone(329.63, 293.66, 0.26, "sine", 0.12, 0.11, true);
+    } else {
+      // Playful cartoon low marimba "womp"
+      this.tone(246.94, 207.65, 0.22, "sawtooth", 0.08, 0);
+      this.tone(196.0, 146.83, 0.36, "triangle", 0.14, 0.14, true);
     }
   }
 
-  // ==================== TACTILE STEAM-GAME SFX ====================
-
-  public playHover(): void {
-    if (!this.settings.sfxEnabled) return;
-    const perfNow = performance.now();
-    if (perfNow - this.lastHoverAt < 55) return;
-    this.lastHoverAt = perfNow;
-
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(640, now);
-    osc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(0.045, now + 0.003);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
-    osc.connect(env);
-    env.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.04);
-  }
-
-  public playClick(): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(240, now + 0.048);
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(0.14, now + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-    osc.connect(env);
-    env.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.065);
-  }
-
-  public playPinDrop(): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    // Tactile weighty thock
-    const body = ctx.createOscillator();
-    const bodyEnv = ctx.createGain();
-    body.type = "sine";
-    body.frequency.setValueAtTime(210, now);
-    body.frequency.exponentialRampToValueAtTime(76, now + 0.085);
-    bodyEnv.gain.setValueAtTime(0.28, now);
-    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-    body.connect(bodyEnv);
-    bodyEnv.connect(this.sfxGain);
-    body.start(now);
-    body.stop(now + 0.12);
-
-    // Subtle crystalline pin resonance
-    const ping = ctx.createOscillator();
-    const pingEnv = ctx.createGain();
-    ping.type = "sine";
-    ping.frequency.setValueAtTime(1174.66, now + 0.01);
-    pingEnv.gain.setValueAtTime(0.0001, now + 0.01);
-    pingEnv.gain.linearRampToValueAtTime(0.11, now + 0.018);
-    pingEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-    ping.connect(pingEnv);
-    pingEnv.connect(this.sfxGain);
-    if (this.sfxReverb) pingEnv.connect(this.sfxReverb);
-    ping.start(now + 0.01);
-    ping.stop(now + 0.26);
-  }
-
-  public playStep(): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    // Airy forward movement swoosh (filtered noise burst)
-    const bufferSize = Math.floor(ctx.sampleRate * 0.16);
-    const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+  /** Duel HP damage punch impact */
+  public playDuelHit(heavy = false) {
+    this.tone(heavy ? 185 : 140, 42, heavy ? 0.32 : 0.22, "sawtooth", heavy ? 0.28 : 0.2);
+    this.tone(heavy ? 110 : 95, 36, 0.28, "sine", 0.32, 0.02);
+    if (heavy) {
+      this.tone(880, 320, 0.16, "square", 0.09, 0.03);
     }
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuf;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(420, now);
-    filter.frequency.exponentialRampToValueAtTime(1150, now + 0.14);
-    filter.Q.value = 1.6;
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.16, now);
-    env.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-
-    noise.connect(filter);
-    filter.connect(env);
-    env.connect(this.sfxGain);
-    noise.start(now);
   }
 
-  public playGuessLock(): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    [293.66, 440.0, 587.33].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      const t = now + idx * 0.038;
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, t);
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(0.12, t + 0.01);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-      osc.connect(env);
-      env.connect(this.sfxGain!);
-      if (this.sfxReverb) env.connect(this.sfxReverb);
-      osc.start(t);
-      osc.stop(t + 0.38);
-    });
+  /** Countdown woodblock tick (sharper when urgent) */
+  public playTimerTick(urgent = false) {
+    this.tone(urgent ? 1046 : 740, urgent ? 880 : 660, 0.045, "triangle", urgent ? 0.17 : 0.09);
   }
 
-  public playReveal(tier: "perfect" | "great" | "good" | "fair" | "far"): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
+  /** Celebratory summary / podium victory fanfare */
+  public playSummaryFanfare(totalScore: number) {
     const notes =
-      tier === "perfect"
-        ? [587.33, 739.99, 880.0, 1174.66, 1479.98]
-        : tier === "great"
-        ? [440.0, 587.33, 739.99, 880.0]
-        : tier === "good"
-        ? [440.0, 587.33, 659.25]
-        : tier === "fair"
-        ? [369.99, 440.0]
-        : [293.66, 246.94];
-
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      const t = now + i * 0.068;
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t);
-
-      const decay = tier === "perfect" ? 1.55 : 0.9;
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(0.16, t + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-
-      osc.connect(env);
-      env.connect(this.sfxGain!);
-      if (this.sfxReverb) env.connect(this.sfxReverb);
-      osc.start(t);
-      osc.stop(t + decay + 0.05);
-    });
-
-    if (tier === "perfect" || tier === "great") {
-      const sub = ctx.createOscillator();
-      const subEnv = ctx.createGain();
-      sub.type = "sine";
-      sub.frequency.setValueAtTime(146.83, now);
-      subEnv.gain.setValueAtTime(0.0001, now);
-      subEnv.gain.linearRampToValueAtTime(0.22, now + 0.04);
-      subEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
-      sub.connect(subEnv);
-      subEnv.connect(this.sfxGain);
-      sub.start(now);
-      sub.stop(now + 1.6);
-    }
-  }
-
-  public playScoreTick(progress01: number): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(380 + progress01 * 520, now);
-    env.gain.setValueAtTime(0.045, now);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
-    osc.connect(env);
-    env.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.04);
-  }
-
-  public playCountdownTick(urgent: boolean): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const env = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(urgent ? 880 : 660, now);
-    osc.frequency.exponentialRampToValueAtTime(urgent ? 580 : 480, now + 0.045);
-    env.gain.setValueAtTime(urgent ? 0.16 : 0.09, now);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
-    osc.connect(env);
-    env.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.075);
-  }
-
-  public playSummaryFanfare(totalScore: number): void {
-    if (!this.settings.sfxEnabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.sfxGain) return;
-    const now = ctx.currentTime;
-
-    const chord =
       totalScore >= 18000
-        ? [293.66, 369.99, 440.0, 587.33, 739.99, 880.0, 1174.66]
-        : [293.66, 440.0, 587.33, 739.99];
-
-    chord.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      const t = now + idx * 0.075;
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t);
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(0.14, t + 0.02);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
-      osc.connect(env);
-      env.connect(this.sfxGain!);
-      if (this.sfxReverb) env.connect(this.sfxReverb);
-      osc.start(t);
-      osc.stop(t + 2.0);
+        ? [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5]
+        : [392.0, 493.88, 587.33, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this.tone(f, f, 0.45, "triangle", 0.17, i * 0.085, true);
     });
   }
 }
 
-export const audioEngine = new StudioAudioEngine();
+export const audioEngine = new KakiGatalAudioEngine();

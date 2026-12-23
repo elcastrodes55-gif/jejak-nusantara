@@ -285,18 +285,18 @@ export default function IndonesiaGuessMap({
               type="button"
               disabled={disabled || submitting}
               onClick={onConfirmGuess}
-              className="pointer-events-auto flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#2EA067] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.45)] active:scale-[0.98]"
+              className="pointer-events-auto flex-1 flex items-center justify-center gap-2 rounded-2xl border-2 border-[#0E2A3B] bg-[#10B981] px-4 py-3 font-display text-sm font-black text-white shadow-[0_4px_0_#0E2A3B] active:translate-y-[1px]"
             >
-              <Check className="h-4 w-4" strokeWidth={2.6} />
+              <Check className="h-4 w-4" strokeWidth={2.8} />
               <span>{submitting ? "Memeriksa..." : "Tebak Lokasi"}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => onMobileOpenChange(true)}
-            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0F1115]/92 px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] active:scale-95"
+            className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-[#0E2A3B] bg-[#FAF6EE] px-4 py-3 font-display text-sm font-black text-[#0E2A3B] shadow-[0_4px_0_#0E2A3B] active:translate-y-[1px]"
           >
-            <MapIcon className="h-4 w-4 text-[#E5483B]" />
+            <MapIcon className="h-4 w-4 text-[#FF5A36]" strokeWidth={2.5} />
             <span>{guess ? "Ubah Pin" : `Peta ${mapDef.shortName}`}</span>
           </button>
         </div>
@@ -309,9 +309,9 @@ export default function IndonesiaGuessMap({
         className={`fixed z-40 flex flex-col transition-all duration-250 ease-out ${
           isDesktop
             ? `bottom-4 right-4 ${desktopWidthClass} ${
-                expandedDesktop || guess ? "opacity-100" : "opacity-85 hover:opacity-100"
+                expandedDesktop || guess ? "opacity-100" : "opacity-88 hover:opacity-100"
               }`
-            : `inset-x-0 bottom-0 px-3 pb-3 pt-2.5 bg-[#0F1115]/96 rounded-t-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.65)] ${
+            : `inset-x-0 bottom-0 px-3 pb-3 pt-2.5 bg-[#FAF6EE] border-t-[3px] border-[#0E2A3B] rounded-t-3xl shadow-[0_-12px_40px_rgba(14,42,59,0.45)] ${
                 mobileOpen
                   ? "translate-y-0 opacity-100 pointer-events-auto"
                   : "translate-y-[110%] opacity-0 pointer-events-none"
@@ -320,24 +320,24 @@ export default function IndonesiaGuessMap({
       >
         {/* Mobile sheet top bar */}
         {!isDesktop && (
-          <div className="mb-2 flex items-center justify-between px-0.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#E5E7EB]">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="font-display text-xs font-black uppercase tracking-wider text-[#0E2A3B]">
               Peta {mapDef.name}
             </span>
             <button
               type="button"
               onClick={() => onMobileOpenChange(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D212A] text-[#D1D5DB] active:scale-95"
+              className="flex h-7 w-7 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-white text-[#0E2A3B] active:scale-95"
               aria-label="Tutup peta"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={2.5} />
             </button>
           </div>
         )}
 
         {/* Map Canvas Frame */}
         <div
-          className={`relative w-full overflow-hidden rounded-xl bg-[#AADAFF] shadow-[0_12px_32px_rgba(0,0,0,0.52)] transition-all duration-250 ${
+          className={`relative w-full overflow-hidden rounded-2xl border-2 border-[#0E2A3B] bg-[#AADAFF] shadow-[0_6px_0_rgba(14,42,59,0.55)] transition-all duration-250 ${
             isDesktop ? desktopHeightClass : "h-[52dvh] min-h-[280px]"
           }`}
         >
@@ -346,13 +346,13 @@ export default function IndonesiaGuessMap({
             className="jn-guess-map-canvas h-full w-full z-0"
           />
 
-          {/* Compact Map Toolbar (only expands icons cleanly without cluttering) */}
+          {/* Compact Map Toolbar */}
           <div className="absolute left-2 top-2 z-[500] flex items-center gap-1">
             <button
               type="button"
               onClick={resetRegionView}
               title={`Reset tampilan peta ${mapDef.shortName}`}
-              className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F1115]/86 text-white shadow hover:bg-[#1C2029] active:scale-95 cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -361,9 +361,9 @@ export default function IndonesiaGuessMap({
               type="button"
               onClick={() => setMapMode((m) => (m === "road" ? "satellite" : "road"))}
               title="Ganti Peta Google / Satelit"
-              className="flex h-7 items-center gap-1 rounded-md bg-[#0F1115]/86 px-2 text-[11px] font-medium text-white shadow hover:bg-[#1C2029] active:scale-95 cursor-pointer"
+              className="flex h-7 items-center gap-1 rounded-lg border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 px-2 text-[11px] font-extrabold text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
             >
-              <Layers className="h-3 w-3 text-[#E5483B]" />
+              <Layers className="h-3 w-3 text-[#FF5A36]" />
               <span>{mapMode === "road" ? "Satelit" : "Peta"}</span>
             </button>
           </div>
@@ -374,10 +374,10 @@ export default function IndonesiaGuessMap({
                 type="button"
                 onClick={() => setPinned((p) => !p)}
                 title={pinned ? "Lepas kunci ukuran" : "Kunci ukuran peta"}
-                className={`flex h-7 w-7 items-center justify-center rounded-md shadow transition-colors cursor-pointer ${
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#0E2A3B] shadow-[0_2px_0_#0E2A3B] transition-colors cursor-pointer ${
                   pinned
-                    ? "bg-[#E5483B] text-white"
-                    : "bg-[#0F1115]/86 text-[#D1D5DB] hover:bg-[#1C2029] hover:text-white"
+                    ? "bg-[#FF5A36] text-white"
+                    : "bg-[#FAF6EE]/95 text-[#0E2A3B] hover:bg-[#FFB800]"
                 }`}
               >
                 {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
@@ -389,7 +389,7 @@ export default function IndonesiaGuessMap({
                   setPinned(true);
                 }}
                 title={largeSize ? "Kecilkan peta" : "Perbesar peta"}
-                className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F1115]/86 text-[#D1D5DB] shadow hover:bg-[#1C2029] hover:text-white cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B] hover:bg-[#FFB800] cursor-pointer"
               >
                 {largeSize ? (
                   <Minimize2 className="h-3.5 w-3.5" />
@@ -401,15 +401,15 @@ export default function IndonesiaGuessMap({
           )}
         </div>
 
-        {/* Sleek Confirm Guess Button */}
+        {/* Tactile Confirm Guess Button */}
         <button
           type="button"
           disabled={!guess || disabled || submitting}
           onClick={onConfirmGuess}
-          className={`mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold uppercase tracking-[0.12em] transition-all duration-150 shadow-[0_6px_18px_rgba(0,0,0,0.42)] ${
+          className={`mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#0E2A3B] font-display text-xs font-black uppercase tracking-[0.12em] transition-all duration-150 ${
             guess && !disabled && !submitting
-              ? "bg-[#2EA067] text-white hover:bg-[#35B575] active:scale-[0.99] cursor-pointer"
-              : "bg-[#171A21]/92 text-[#717A8A] cursor-not-allowed"
+              ? "bg-[#10B981] text-white shadow-[0_4px_0_#0E2A3B] hover:bg-[#059669] active:translate-y-[2px] cursor-pointer"
+              : "bg-[#FAF6EE]/90 text-[#64748B] shadow-[0_2px_0_#0E2A3B] cursor-not-allowed"
           }`}
         >
           {submitting ? (
@@ -418,7 +418,7 @@ export default function IndonesiaGuessMap({
             <>
               <span>Tebak Lokasi</span>
               {isDesktop && (
-                <kbd className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-normal tracking-normal text-white/85">
+                <kbd className="rounded bg-[#0E2A3B]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-normal text-white">
                   Space
                 </kbd>
               )}

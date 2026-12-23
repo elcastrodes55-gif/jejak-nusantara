@@ -1,5 +1,6 @@
 export type MapRegionId =
   | "indonesia"
+  | "sulut"
   | "manado"
   | "sulawesi"
   | "jawa"
@@ -12,7 +13,7 @@ export interface UrbanSamplingZone {
   id: string;
   city: string;
   province: string;
-  regionGroup: Exclude<MapRegionId, "indonesia" | "manado">;
+  regionGroup: Exclude<MapRegionId, "indonesia" | "manado" | "sulut">;
   /** Tight urban/town street bounding box [minLat, maxLat, minLng, maxLng] — avoids uninhabited forests */
   bounds: [number, number, number, number];
   /** Core center of town for fallback snap */
@@ -21,6 +22,8 @@ export interface UrbanSamplingZone {
   weight: number;
   /** True when part of the dedicated Manado map */
   isManado?: boolean;
+  /** True when part of the dedicated Sulawesi Utara map */
+  isSulut?: boolean;
 }
 
 export interface MapDefinition {
@@ -46,13 +49,28 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Indonesia",
     tagline: "Jalanan kota & pesisir dari Sumatera sampai Maluku",
     mapCenter: [-2.2, 117.5],
-    mapZoom: 4.5,
+    mapZoom: 5,
     mapMaxBounds: [
       [-15.0, 90.0],
       [10.5, 145.0],
     ],
     scoreScaleKm: 245,
     perfectRadiusKm: 0.15,
+  },
+  sulut: {
+    id: "sulut",
+    name: "Khusus Sulawesi Utara",
+    shortName: "Sulut",
+    tagline: "Manado, Tomohon, Bitung, Minahasa, Kotamobagu & Bolmong",
+    badge: "BARU",
+    mapCenter: [1.14, 124.55],
+    mapZoom: 9,
+    mapMaxBounds: [
+      [0.15, 123.0],
+      [2.1, 125.65],
+    ],
+    scoreScaleKm: 22,
+    perfectRadiusKm: 0.08,
   },
   manado: {
     id: "manado",
@@ -61,7 +79,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     tagline: "Boulevard, Wenang, Sario, Malalayang hingga Mapanget",
     badge: "SPESIAL",
     mapCenter: [1.482, 124.848],
-    mapZoom: 12.2,
+    mapZoom: 12,
     mapMaxBounds: [
       [1.36, 124.71],
       [1.61, 125.01],
@@ -75,7 +93,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Sulawesi",
     tagline: "Merata di 6 provinsi — Manado, Gorontalo, Palu, Makassar, Kendari",
     mapCenter: [-1.8, 121.6],
-    mapZoom: 5.7,
+    mapZoom: 6,
     mapMaxBounds: [
       [-7.5, 116.5],
       [3.5, 127.5],
@@ -89,7 +107,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Jawa",
     tagline: "Jakarta, Bandung, Semarang, Yogyakarta, Surabaya & Malang",
     mapCenter: [-7.15, 109.9],
-    mapZoom: 6.5,
+    mapZoom: 7,
     mapMaxBounds: [
       [-10.2, 104.2],
       [-4.8, 115.6],
@@ -103,7 +121,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Sumatera",
     tagline: "Medan, Padang, Pekanbaru, Batam, Palembang & Lampung",
     mapCenter: [-0.8, 101.8],
-    mapZoom: 5.5,
+    mapZoom: 6,
     mapMaxBounds: [
       [-7.5, 93.5],
       [6.8, 108.5],
@@ -117,7 +135,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Bali",
     tagline: "Denpasar, Kuta, Sanur, Ubud, Gianyar & Singaraja",
     mapCenter: [-8.42, 115.18],
-    mapZoom: 9.2,
+    mapZoom: 9,
     mapMaxBounds: [
       [-9.1, 114.2],
       [-7.85, 116.0],
@@ -131,7 +149,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Nusra",
     tagline: "Mataram, Lombok, Sumbawa, Labuan Bajo, Flores & Kupang",
     mapCenter: [-8.95, 119.8],
-    mapZoom: 6.5,
+    mapZoom: 7,
     mapMaxBounds: [
       [-11.5, 115.2],
       [-7.0, 125.5],
@@ -145,7 +163,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
     shortName: "Kalimantan",
     tagline: "Pontianak, Palangkaraya, Banjarmasin, Balikpapan, Samarinda",
     mapCenter: [-0.6, 114.2],
-    mapZoom: 5.6,
+    mapZoom: 6,
     mapMaxBounds: [
       [-5.2, 107.2],
       [5.0, 120.2],
@@ -157,6 +175,7 @@ export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
 
 export const MAP_ORDER: MapRegionId[] = [
   "indonesia",
+  "sulut",
   "manado",
   "sulawesi",
   "jawa",
@@ -173,21 +192,33 @@ export const MAP_ORDER: MapRegionId[] = [
  */
 export const INDONESIA_URBAN_ZONES: UrbanSamplingZone[] = [
   // ==================== MANADO (10 Dedicated Kecamatan Zones) ====================
-  { id: "mdo_wenang", city: "Manado (Wenang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.482, 1.497, 124.835, 124.849], center: [1.4895, 124.8415], weight: 1.2, isManado: true },
-  { id: "mdo_boulevard", city: "Manado (Boulevard)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.468, 1.488, 124.828, 124.841], center: [1.4795, 124.8348], weight: 1.2, isManado: true },
-  { id: "mdo_sario", city: "Manado (Sario)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.464, 1.479, 124.832, 124.844], center: [1.4720, 124.8380], weight: 1.1, isManado: true },
-  { id: "mdo_wanea", city: "Manado (Wanea)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.456, 1.476, 124.840, 124.855], center: [1.4660, 124.8465], weight: 1.1, isManado: true },
-  { id: "mdo_malalayang", city: "Manado (Malalayang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.448, 1.465, 124.792, 124.831], center: [1.4555, 124.8120], weight: 1.1, isManado: true },
-  { id: "mdo_tikala", city: "Manado (Tikala)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.474, 1.491, 124.849, 124.866], center: [1.4820, 124.8570], weight: 1.1, isManado: true },
-  { id: "mdo_paaldua", city: "Manado (Paal Dua)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.476, 1.497, 124.862, 124.885], center: [1.4865, 124.8725], weight: 1.1, isManado: true },
-  { id: "mdo_singkil", city: "Manado (Singkil)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.494, 1.509, 124.844, 124.864], center: [1.5010, 124.8535], weight: 1.0, isManado: true },
-  { id: "mdo_tuminting", city: "Manado (Tuminting)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.500, 1.520, 124.841, 124.856], center: [1.5090, 124.8475], weight: 1.0, isManado: true },
-  { id: "mdo_mapanget", city: "Manado (Mapanget & Paniki)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.498, 1.526, 124.874, 124.912], center: [1.5110, 124.8920], weight: 1.0, isManado: true },
+  { id: "mdo_wenang", city: "Manado (Wenang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.482, 1.497, 124.835, 124.849], center: [1.4895, 124.8415], weight: 1.2, isManado: true, isSulut: true },
+  { id: "mdo_boulevard", city: "Manado (Boulevard)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.468, 1.488, 124.828, 124.841], center: [1.4795, 124.8348], weight: 1.2, isManado: true, isSulut: true },
+  { id: "mdo_sario", city: "Manado (Sario)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.464, 1.479, 124.832, 124.844], center: [1.4720, 124.8380], weight: 1.1, isManado: true, isSulut: true },
+  { id: "mdo_wanea", city: "Manado (Wanea)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.456, 1.476, 124.840, 124.855], center: [1.4660, 124.8465], weight: 1.1, isManado: true, isSulut: true },
+  { id: "mdo_malalayang", city: "Manado (Malalayang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.448, 1.465, 124.792, 124.831], center: [1.4555, 124.8120], weight: 1.1, isManado: true, isSulut: true },
+  { id: "mdo_tikala", city: "Manado (Tikala)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.474, 1.491, 124.849, 124.866], center: [1.4820, 124.8570], weight: 1.1, isManado: true, isSulut: true },
+  { id: "mdo_paaldua", city: "Manado (Paal Dua)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.476, 1.497, 124.862, 124.885], center: [1.4865, 124.8725], weight: 1.1, isManado: true, isSulut: true },
+  { id: "mdo_singkil", city: "Manado (Singkil)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.494, 1.509, 124.844, 124.864], center: [1.5010, 124.8535], weight: 1.0, isManado: true, isSulut: true },
+  { id: "mdo_tuminting", city: "Manado (Tuminting)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.500, 1.520, 124.841, 124.856], center: [1.5090, 124.8475], weight: 1.0, isManado: true, isSulut: true },
+  { id: "mdo_mapanget", city: "Manado (Mapanget & Paniki)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.498, 1.526, 124.874, 124.912], center: [1.5110, 124.8920], weight: 1.0, isManado: true, isSulut: true },
+
+  // ==================== KHUSUS SULAWESI UTARA (All Regencies & Cities) ====================
+  { id: "sul_tomohon", city: "Tomohon", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.305, 1.345, 124.825, 124.855], center: [1.3266, 124.8404], weight: 1.3, isSulut: true },
+  { id: "sul_bitung", city: "Bitung", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.432, 1.462, 125.125, 125.205], center: [1.4451, 125.1825], weight: 1.3, isSulut: true },
+  { id: "sul_kotamobagu", city: "Kotamobagu", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.715, 0.745, 124.295, 124.330], center: [0.7300, 124.3100], weight: 1.2, isSulut: true },
+  { id: "sulut_tondano", city: "Tondano (Minahasa)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.292, 1.322, 124.900, 124.925], center: [1.3065, 124.9125], weight: 1.2, isSulut: true },
+  { id: "sulut_airmadidi", city: "Airmadidi (Minut)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.415, 1.445, 124.965, 124.998], center: [1.4280, 124.9800], weight: 1.1, isSulut: true },
+  { id: "sulut_likupang", city: "Likupang & Kema (Minut)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.662, 1.685, 125.045, 125.075], center: [1.6730, 125.0590], weight: 0.9, isSulut: true },
+  { id: "sulut_amurang", city: "Amurang (Minsel)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.172, 1.202, 124.565, 124.602], center: [1.1865, 124.5825], weight: 1.1, isSulut: true },
+  { id: "sulut_kawangkoan", city: "Kawangkoan & Langowan", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.188, 1.216, 124.782, 124.812], center: [1.2015, 124.7950], weight: 1.0, isSulut: true },
+  { id: "sulut_ratahan", city: "Ratahan (Mitra)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.045, 1.072, 124.785, 124.812], center: [1.0580, 124.7980], weight: 1.0, isSulut: true },
+  { id: "sulut_lolak", city: "Inobonto & Lolak (Bolmong)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.892, 0.922, 124.085, 124.135], center: [0.9070, 124.1060], weight: 0.9, isSulut: true },
+  { id: "sulut_boroko", city: "Boroko (Bolmut)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.895, 0.918, 123.255, 123.285], center: [0.9070, 123.2700], weight: 0.9, isSulut: true },
+  { id: "sulut_tutuyan", city: "Tutuyan (Boltim)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.745, 0.775, 124.600, 124.635], center: [0.7600, 124.6180], weight: 0.9, isSulut: true },
+  { id: "sulut_molibagu", city: "Molibagu (Bolsel)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.365, 0.392, 123.980, 124.012], center: [0.3780, 123.9960], weight: 0.8, isSulut: true },
 
   // ==================== SULAWESI (Evenly Balanced Across ALL 6 Provinces) ====================
-  { id: "sul_tomohon", city: "Tomohon", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.305, 1.345, 124.825, 124.855], center: [1.3266, 124.8404], weight: 1.1 },
-  { id: "sul_bitung", city: "Bitung", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.432, 1.462, 125.125, 125.205], center: [1.4451, 125.1825], weight: 1.1 },
-  { id: "sul_kotamobagu", city: "Kotamobagu", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.715, 0.745, 124.295, 124.330], center: [0.7300, 124.3100], weight: 0.9 },
   { id: "sul_gorontalo", city: "Gorontalo", province: "Gorontalo", regionGroup: "sulawesi", bounds: [0.525, 0.565, 123.040, 123.080], center: [0.5435, 123.0568], weight: 1.3 },
   { id: "sul_palu", city: "Palu", province: "Sulawesi Tengah", regionGroup: "sulawesi", bounds: [-0.925, -0.865, 119.845, 119.905], center: [-0.8917, 119.8707], weight: 1.4 },
   { id: "sul_luwuk", city: "Luwuk", province: "Sulawesi Tengah", regionGroup: "sulawesi", bounds: [-0.965, -0.935, 122.775, 122.805], center: [-0.9500, 122.7900], weight: 0.8 },

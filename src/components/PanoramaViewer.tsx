@@ -9,7 +9,7 @@ import React, {
   forwardRef,
 } from "react";
 import * as THREE from "three";
-import { ChevronUp, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import type { PanoZoomSize, RoadLink } from "@/lib/streetview";
 
 export interface PanoramaViewerHandle {
@@ -29,7 +29,6 @@ interface PanoramaViewerProps {
   allowMove: boolean;
   allowPanZoom: boolean;
   isStepping: boolean;
-  /** When true (moving along a road), preserve the player's current world compass bearing instead of snapping to panoHeading */
   preserveCompass?: boolean;
   onHeadingChange: (compassDeg: number, fov: number) => void;
   onStep: (stepToken: string) => void;
@@ -93,6 +92,110 @@ async function fetchTileWithFallback(
   }
 }
 
+/** Creates a crisp Google Street View translucent white ground-disc ("pancake") texture */
+function createGroundCursorTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Outer soft drop shadow
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(128, 128, 108, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+  ctx.filter = "blur(6px)";
+  ctx.fill();
+  ctx.restore();
+
+  // Translucent frosted white center fill
+  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 102);
+  grad.addColorStop(0, "rgba(255, 255, 255, 0.50)");
+  grad.addColorStop(0.72, "rgba(255, 255, 255, 0.28)");
+  grad.addColorStop(1, "rgba(255, 255, 255, 0.14)");
+  ctx.beginPath();
+  ctx.arc(128, 128, 100, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Crisp bright white Google-style rim ring
+  ctx.beginPath();
+  ctx.arc(128, 128, 96, 0, Math.PI * 2);
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.stroke();
+
+  // Subtle forward directional chevron inside cursor
+  ctx.beginPath();
+  ctx.moveTo(96, 138);
+  ctx.lineTo(128, 102);
+  ctx.lineTo(160, 138);
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Creates an authentic Google Street View road-surface white chevron texture */
+function createRoadChevronTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Subtle dark road-contact shadow so chevron is readable on sunlit concrete
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(52, 168);
+  ctx.lineTo(128, 86);
+  ctx.lineTo(204, 168);
+  ctx.lineWidth = 36;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
+  ctx.filter = "blur(7px)";
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp luminous white Street View chevron
+  ctx.beginPath();
+  ctx.moveTo(52, 164);
+  ctx.lineTo(128, 82);
+  ctx.lineTo(204, 164);
+  ctx.lineWidth = 26;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+  ctx.stroke();
+
+  // Subtle inner trail chevron
+  ctx.beginPath();
+  ctx.moveTo(86, 198);
+  ctx.lineTo(128, 152);
+  ctx.lineTo(170, 198);
+  ctx.lineWidth = 14;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const CAMERA_HEIGHT_M = 2.45;
+const CHEVRON_DIST_M = 8.2;
+
 const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
   function PanoramaViewer(
     {
@@ -113,10 +216,9 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [hoverRoadLink, setHoverRoadLink] = useState(false);
     const [isSharpening, setIsSharpening] = useState(false);
     const [contextLost, setContextLost] = useState(false);
-    const [compassHeading, setCompassHeading] = useState(() => normalizeDeg(panoHeading));
-    const [stepPulse, setStepPulse] = useState(false);
 
     // Camera state refs for zero-GC 60fps loop
     const yawRef = useRef(0);
@@ -127,15 +229,29 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
     const velPitchRef = useRef(0);
     const fovRef = useRef(75);
     const targetFovRef = useRef(75);
+    const baseFovBeforeStepRef = useRef(75);
+    const dollyOffsetRef = useRef(new THREE.Vector3());
+    const targetDollyRef = useRef(new THREE.Vector3());
+
     const panoHeadingRef = useRef(panoHeading);
     const allowPanZoomRef = useRef(allowPanZoom);
+    const allowMoveRef = useRef(allowMove);
+    const isSteppingRef = useRef(isStepping);
+    const linksRef = useRef<RoadLink[]>(links);
     const onHeadingChangeRef = useRef(onHeadingChange);
+    const onStepRef = useRef(onStep);
     const onReadyRef = useRef(onReady);
 
     const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
     const materialRef = useRef<THREE.MeshBasicMaterial | null>(null);
     const currentTexRef = useRef<THREE.Texture | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const chevronGroupRef = useRef<THREE.Group | null>(null);
+    const chevronTexRef = useRef<THREE.CanvasTexture | null>(null);
+    const chevronMeshesRef = useRef<
+      Array<{ mesh: THREE.Mesh; link: RoadLink; baseScale: number }>
+    >([]);
+    const hoveredChevronIdxRef = useRef<number>(-1);
     const loadGenRef = useRef(0);
     const lastReportedRef = useRef<{ heading: number; fov: number }>({ heading: -1, fov: -1 });
     const prevPanoIdRef = useRef("");
@@ -145,14 +261,93 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
     }, [allowPanZoom]);
 
     useEffect(() => {
+      allowMoveRef.current = allowMove;
+    }, [allowMove]);
+
+    useEffect(() => {
+      isSteppingRef.current = isStepping;
+    }, [isStepping]);
+
+    useEffect(() => {
+      linksRef.current = links;
+    }, [links]);
+
+    useEffect(() => {
       onHeadingChangeRef.current = onHeadingChange;
     }, [onHeadingChange]);
+
+    useEffect(() => {
+      onStepRef.current = onStep;
+    }, [onStep]);
 
     useEffect(() => {
       onReadyRef.current = onReady;
     }, [onReady]);
 
-    // When stepping between panos, preserve world compass heading seamlessly (real GeoGuessr feel)
+    // Convert world compass bearing to Three.js XZ unit direction vector matching our sphere orientation
+    const bearingToWorldDir = useCallback((worldBearingDeg: number) => {
+      const localYawDeg = shortestAngleDiff(worldBearingDeg, panoHeadingRef.current);
+      const rad = THREE.MathUtils.degToRad(localYawDeg);
+      // Matches lookTarget: (-cos(yaw), 0, -sin(yaw))
+      return { x: -Math.cos(rad), z: -Math.sin(rad), localYawRad: rad };
+    }, []);
+
+    // Trigger authentic Google Street View forward dolly-zoom glide into the next panorama
+    const performStepToLink = useCallback(
+      (link: RoadLink) => {
+        if (!allowMoveRef.current || isSteppingRef.current) return;
+        const dir = bearingToWorldDir(link.bearing);
+        baseFovBeforeStepRef.current = targetFovRef.current;
+        // Gentle forward dolly & FOV glide just like Google Street View
+        targetFovRef.current = Math.max(36, targetFovRef.current - 16);
+        targetDollyRef.current.set(dir.x * 16, 0, dir.z * 16);
+        onStepRef.current(link.stepToken);
+      },
+      [bearingToWorldDir]
+    );
+
+    // Rebuild 3D ground-projected white road chevrons whenever links or panoHeading changes
+    const rebuildRoadChevrons = useCallback(() => {
+      const group = chevronGroupRef.current;
+      const tex = chevronTexRef.current;
+      if (!group || !tex) return;
+
+      for (const item of chevronMeshesRef.current) {
+        group.remove(item.mesh);
+        (item.mesh.material as THREE.Material).dispose();
+        item.mesh.geometry.dispose();
+      }
+      chevronMeshesRef.current = [];
+      hoveredChevronIdxRef.current = -1;
+
+      if (!allowMoveRef.current || linksRef.current.length === 0) return;
+
+      for (const lk of linksRef.current) {
+        const dir = bearingToWorldDir(lk.bearing);
+        const geo = new THREE.PlaneGeometry(2.5, 2.5);
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity: 0.72,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(dir.x * CHEVRON_DIST_M, -CAMERA_HEIGHT_M + 0.04, dir.z * CHEVRON_DIST_M);
+        // Lie flat on the road plane, pointing forward along (dir.x, dir.z)
+        mesh.rotation.order = "YXZ";
+        mesh.rotation.x = -Math.PI / 2;
+        // Plane +Y maps to (0, 0, -1) after rotation.x = -PI/2; rotate around Y so +Y points to (dir.x, dir.z)
+        const angleY = Math.atan2(-dir.x, -dir.z);
+        mesh.rotation.y = angleY;
+        mesh.renderOrder = 20;
+        group.add(mesh);
+        chevronMeshesRef.current.push({ mesh, link: lk, baseScale: 1 });
+      }
+    }, [bearingToWorldDir]);
+
+    // When stepping between panos, preserve world compass heading seamlessly and gently reset dolly
     useEffect(() => {
       if (prevPanoIdRef.current && prevPanoIdRef.current !== panoId && preserveCompass) {
         const currentWorldCompass = normalizeDeg(panoHeadingRef.current + yawRef.current);
@@ -161,6 +356,10 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         targetYawRef.current = newLocalYaw;
         velYawRef.current = 0;
         velPitchRef.current = 0;
+        // Snap dolly back gently as new street pano replaces old
+        dollyOffsetRef.current.set(0, 0, 0);
+        targetDollyRef.current.set(0, 0, 0);
+        targetFovRef.current = baseFovBeforeStepRef.current || 75;
       } else if (!preserveCompass) {
         yawRef.current = 0;
         targetYawRef.current = 0;
@@ -168,22 +367,30 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         targetPitchRef.current = -1.5;
         fovRef.current = 75;
         targetFovRef.current = 75;
+        baseFovBeforeStepRef.current = 75;
         velYawRef.current = 0;
         velPitchRef.current = 0;
+        dollyOffsetRef.current.set(0, 0, 0);
+        targetDollyRef.current.set(0, 0, 0);
       }
       panoHeadingRef.current = panoHeading;
       prevPanoIdRef.current = panoId;
-    }, [panoId, panoHeading, preserveCompass]);
+      rebuildRoadChevrons();
+    }, [panoId, panoHeading, preserveCompass, rebuildRoadChevrons]);
+
+    useEffect(() => {
+      rebuildRoadChevrons();
+    }, [links, allowMove, rebuildRoadChevrons]);
 
     const triggerDirectionalStep = useCallback(
       (desiredOffsetDeg: number) => {
-        if (!allowMove || isStepping || links.length === 0) return;
+        if (!allowMoveRef.current || isSteppingRef.current || linksRef.current.length === 0) return;
         const desiredBearing = normalizeDeg(
           panoHeadingRef.current + yawRef.current + desiredOffsetDeg
         );
         let best: RoadLink | null = null;
         let bestAbs = 999;
-        for (const lk of links) {
+        for (const lk of linksRef.current) {
           const diff = Math.abs(shortestAngleDiff(lk.bearing, desiredBearing));
           if (diff < bestAbs && diff <= 85) {
             bestAbs = diff;
@@ -191,12 +398,10 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           }
         }
         if (best) {
-          setStepPulse(true);
-          window.setTimeout(() => setStepPulse(false), 240);
-          onStep(best.stepToken);
+          performStepToLink(best);
         }
       },
-      [allowMove, isStepping, links, onStep]
+      [performStepToLink]
     );
 
     useImperativeHandle(
@@ -205,15 +410,18 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         zoomIn: () => {
           if (!allowPanZoomRef.current) return;
           targetFovRef.current = Math.max(22, targetFovRef.current - 13);
+          baseFovBeforeStepRef.current = targetFovRef.current;
         },
         zoomOut: () => {
           if (!allowPanZoomRef.current) return;
           targetFovRef.current = Math.min(96, targetFovRef.current + 13);
+          baseFovBeforeStepRef.current = targetFovRef.current;
         },
         resetView: () => {
           targetYawRef.current = 0;
           targetPitchRef.current = -1.5;
           targetFovRef.current = 75;
+          baseFovBeforeStepRef.current = 75;
           velYawRef.current = 0;
           velPitchRef.current = 0;
         },
@@ -223,13 +431,13 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       [triggerDirectionalStep]
     );
 
-    // Initialize crash-proof Three.js WebGL scene once
+    // Initialize crash-proof Three.js WebGL scene with Google Maps-style 3D Ground Cursor & Chevrons
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0d0f13);
+      scene.background = new THREE.Color(0x0e2a3b);
 
       const camera = new THREE.PerspectiveCamera(
         75,
@@ -257,7 +465,7 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       container.appendChild(renderer.domElement);
       rendererRef.current = renderer;
 
-      // Inside-out equirectangular sphere: u=0.5 faces (-1, 0, 0) with text reading left-to-right naturally
+      // Inside-out equirectangular sphere
       const geometry = new THREE.SphereGeometry(500, 64, 48);
       geometry.scale(-1, 1, 1);
 
@@ -268,9 +476,159 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       materialRef.current = material;
 
       const sphereMesh = new THREE.Mesh(geometry, material);
+      sphereMesh.renderOrder = 0;
       scene.add(sphereMesh);
 
+      // 3D Road-Projected Chevrons Group
+      const chevronGroup = new THREE.Group();
+      scene.add(chevronGroup);
+      chevronGroupRef.current = chevronGroup;
+      const chevronTex = createRoadChevronTexture();
+      chevronTexRef.current = chevronTex;
+
+      // 3D Google Street View Floating Ground Cursor ("Pancake" Oval)
+      const cursorTex = createGroundCursorTexture();
+      const cursorGeo = new THREE.PlaneGeometry(2.6, 2.6);
+      const cursorMat = new THREE.MeshBasicMaterial({
+        map: cursorTex,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const cursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+      cursorMesh.rotation.order = "YXZ";
+      cursorMesh.rotation.x = -Math.PI / 2;
+      cursorMesh.visible = false;
+      cursorMesh.renderOrder = 30;
+      scene.add(cursorMesh);
+
+      // Build initial chevrons if links already exist
+      rebuildRoadChevrons();
+
       const dom = renderer.domElement;
+      const raycaster = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), CAMERA_HEIGHT_M);
+      const hitPoint = new THREE.Vector3();
+
+      let currentMatchedLink: RoadLink | null = null;
+      let cursorTargetOpacity = 0;
+      let cursorVisibleOnRoad = false;
+
+      const findBestLinkForGroundPoint = (
+        pt: THREE.Vector3
+      ): { link: RoadLink; chevronIdx: number; bearingDeg: number } | null => {
+        if (!allowMoveRef.current || linksRef.current.length === 0) return null;
+        // Convert world XZ hit back to local yaw deg: dir = (-cos(rad), -sin(rad))
+        const localYawRad = Math.atan2(-pt.z, -pt.x);
+        const clickedWorldBearing = normalizeDeg(
+          panoHeadingRef.current + THREE.MathUtils.radToDeg(localYawRad)
+        );
+
+        let bestIdx = -1;
+        let bestDiff = 999;
+        for (let i = 0; i < linksRef.current.length; i++) {
+          const diff = Math.abs(shortestAngleDiff(linksRef.current[i].bearing, clickedWorldBearing));
+          if (diff < bestDiff && diff <= 72) {
+            bestDiff = diff;
+            bestIdx = i;
+          }
+        }
+
+        if (bestIdx === -1) return null;
+        return {
+          link: linksRef.current[bestIdx],
+          chevronIdx: bestIdx,
+          bearingDeg: linksRef.current[bestIdx].bearing,
+        };
+      };
+
+      const updateGroundCursorAtClientPos = (clientX: number, clientY: number) => {
+        if (!allowMoveRef.current || isSteppingRef.current || linksRef.current.length === 0) {
+          cursorTargetOpacity = 0;
+          cursorVisibleOnRoad = false;
+          currentMatchedLink = null;
+          hoveredChevronIdxRef.current = -1;
+          setHoverRoadLink(false);
+          return null;
+        }
+
+        const rect = dom.getBoundingClientRect();
+        ndc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        ndc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+        raycaster.setFromCamera(ndc, camera);
+
+        // First check direct hit on any 3D road chevron
+        if (chevronMeshesRef.current.length > 0) {
+          const hitChevrons = raycaster.intersectObjects(
+            chevronMeshesRef.current.map((c) => c.mesh),
+            false
+          );
+          if (hitChevrons.length > 0) {
+            const hitMesh = hitChevrons[0].object;
+            const idx = chevronMeshesRef.current.findIndex((c) => c.mesh === hitMesh);
+            if (idx >= 0) {
+              const item = chevronMeshesRef.current[idx];
+              cursorMesh.position.set(
+                item.mesh.position.x,
+                -CAMERA_HEIGHT_M + 0.02,
+                item.mesh.position.z
+              );
+              cursorMesh.rotation.y = item.mesh.rotation.y;
+              cursorMesh.scale.setScalar(1.15);
+              cursorMesh.visible = true;
+              cursorTargetOpacity = 0.92;
+              cursorVisibleOnRoad = true;
+              currentMatchedLink = item.link;
+              hoveredChevronIdxRef.current = idx;
+              setHoverRoadLink(true);
+              return item.link;
+            }
+          }
+        }
+
+        // Next raycast against the horizontal asphalt plane below horizon
+        if (raycaster.ray.direction.y < -0.045) {
+          const hit = raycaster.ray.intersectPlane(groundPlane, hitPoint);
+          if (hit) {
+            const dist = Math.hypot(hitPoint.x, hitPoint.z);
+            if (dist >= 2.6 && dist <= 46) {
+              const match = findBestLinkForGroundPoint(hitPoint);
+              if (match) {
+                const clampedDist = Math.min(34, Math.max(3.2, dist));
+                const scaleFactor = clampedDist / dist;
+                cursorMesh.position.set(
+                  hitPoint.x * scaleFactor,
+                  -CAMERA_HEIGHT_M + 0.02,
+                  hitPoint.z * scaleFactor
+                );
+                // Orient cursor's inner arrow toward the matched road direction
+                const dir = bearingToWorldDir(match.bearingDeg);
+                cursorMesh.rotation.y = Math.atan2(-dir.x, -dir.z);
+                // Scale gently with distance so it remains cleanly legible far down the road (like Google Maps!)
+                const visualScale = 0.85 + Math.min(2.6, clampedDist * 0.075);
+                cursorMesh.scale.setScalar(visualScale);
+                cursorMesh.visible = true;
+                cursorTargetOpacity = 0.86;
+                cursorVisibleOnRoad = true;
+                currentMatchedLink = match.link;
+                hoveredChevronIdxRef.current = match.chevronIdx;
+                setHoverRoadLink(true);
+                return match.link;
+              }
+            }
+          }
+        }
+
+        cursorTargetOpacity = 0;
+        cursorVisibleOnRoad = false;
+        currentMatchedLink = null;
+        hoveredChevronIdxRef.current = -1;
+        setHoverRoadLink(false);
+        return null;
+      };
 
       const onContextLost = (ev: Event) => {
         ev.preventDefault();
@@ -292,9 +650,13 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       });
       ro.observe(container);
 
-      // Multi-touch + mouse inertial drag & pinch-zoom
+      // Multi-touch + mouse inertial drag, pinch-zoom & Google Maps click-on-road walking
       const activePointers = new Map<number, { x: number; y: number }>();
       let dragging = false;
+      let downX = 0;
+      let downY = 0;
+      let downTime = 0;
+      let movedPixels = 0;
       let lastX = 0;
       let lastY = 0;
       let lastPinchDist = 0;
@@ -317,19 +679,31 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
 
         if (activePointers.size === 1) {
           dragging = true;
-          setIsDragging(true);
+          downX = e.clientX;
+          downY = e.clientY;
+          downTime = performance.now();
+          movedPixels = 0;
           lastX = e.clientX;
           lastY = e.clientY;
           velYawRef.current = 0;
           velPitchRef.current = 0;
         } else if (activePointers.size === 2) {
           dragging = false;
+          setIsDragging(false);
           lastPinchDist = getPinchDistance();
         }
       };
 
       const onPointerMove = (e: PointerEvent) => {
-        if (!allowPanZoomRef.current || !activePointers.has(e.pointerId)) return;
+        if (!activePointers.has(e.pointerId)) {
+          // Pure mouse hover -> glide Google Street View ground pancake cursor across road!
+          if (e.pointerType === "mouse") {
+            updateGroundCursorAtClientPos(e.clientX, e.clientY);
+          }
+          return;
+        }
+
+        if (!allowPanZoomRef.current) return;
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (activePointers.size === 2) {
@@ -337,6 +711,7 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           if (lastPinchDist > 0 && dist > 0) {
             const delta = lastPinchDist - dist;
             targetFovRef.current = Math.max(22, Math.min(96, targetFovRef.current + delta * 0.16));
+            baseFovBeforeStepRef.current = targetFovRef.current;
           }
           lastPinchDist = dist;
           return;
@@ -345,6 +720,11 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         if (!dragging) return;
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
+        movedPixels += Math.hypot(dx, dy);
+        if (movedPixels > 6) {
+          setIsDragging(true);
+          cursorTargetOpacity = 0;
+        }
         lastX = e.clientX;
         lastY = e.clientY;
 
@@ -359,17 +739,39 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       };
 
       const onPointerUpOrCancel = (e: PointerEvent) => {
+        const wasSingleClick =
+          activePointers.size === 1 &&
+          movedPixels < 8 &&
+          performance.now() - downTime < 340 &&
+          e.type === "pointerup";
+
         activePointers.delete(e.pointerId);
         if (activePointers.size < 2) lastPinchDist = 0;
         if (activePointers.size === 0) {
           dragging = false;
           setIsDragging(false);
+
+          // Click or tap on road / chevron -> walk forward smoothly like Google Maps!
+          if (wasSingleClick && allowMoveRef.current && !isSteppingRef.current) {
+            const clickedLink = updateGroundCursorAtClientPos(e.clientX, e.clientY);
+            if (clickedLink) {
+              performStepToLink(clickedLink);
+            }
+          }
         } else if (activePointers.size === 1) {
           const remaining = Array.from(activePointers.values())[0];
           lastX = remaining.x;
           lastY = remaining.y;
           dragging = true;
         }
+      };
+
+      const onPointerLeave = () => {
+        cursorTargetOpacity = 0;
+        cursorVisibleOnRoad = false;
+        currentMatchedLink = null;
+        hoveredChevronIdxRef.current = -1;
+        setHoverRoadLink(false);
       };
 
       const onWheel = (e: WheelEvent) => {
@@ -379,6 +781,7 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           22,
           Math.min(96, targetFovRef.current + e.deltaY * 0.042)
         );
+        baseFovBeforeStepRef.current = targetFovRef.current;
       };
 
       dom.style.touchAction = "none";
@@ -386,6 +789,7 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       dom.addEventListener("pointermove", onPointerMove);
       dom.addEventListener("pointerup", onPointerUpOrCancel);
       dom.addEventListener("pointercancel", onPointerUpOrCancel);
+      dom.addEventListener("pointerleave", onPointerLeave);
       dom.addEventListener("wheel", onWheel, { passive: false });
 
       let rafId = 0;
@@ -408,7 +812,8 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
 
         yawRef.current += (targetYawRef.current - yawRef.current) * 0.25;
         pitchRef.current += (targetPitchRef.current - pitchRef.current) * 0.25;
-        fovRef.current += (targetFovRef.current - fovRef.current) * 0.22;
+        fovRef.current += (targetFovRef.current - fovRef.current) * 0.20;
+        dollyOffsetRef.current.lerp(targetDollyRef.current, 0.16);
 
         if (Math.abs(camera.fov - fovRef.current) > 0.02) {
           camera.fov = fovRef.current;
@@ -418,12 +823,37 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         const yawRad = THREE.MathUtils.degToRad(yawRef.current);
         const pitchRad = THREE.MathUtils.degToRad(pitchRef.current);
 
+        camera.position.copy(dollyOffsetRef.current);
         lookTarget.set(
-          -Math.cos(pitchRad) * Math.cos(yawRad),
-          Math.sin(pitchRad),
-          -Math.cos(pitchRad) * Math.sin(yawRad)
+          camera.position.x - Math.cos(pitchRad) * Math.cos(yawRad),
+          camera.position.y + Math.sin(pitchRad),
+          camera.position.z - Math.cos(pitchRad) * Math.sin(yawRad)
         );
         camera.lookAt(lookTarget);
+
+        // Animate smooth ground cursor opacity
+        const nextOpacity =
+          cursorMat.opacity + (cursorTargetOpacity - cursorMat.opacity) * 0.24;
+        cursorMat.opacity = nextOpacity;
+        cursorMesh.visible = nextOpacity > 0.02 || cursorVisibleOnRoad;
+
+        // Animate road chevrons (subtle glow + scale pop when hovered or road direction aligned)
+        const now = performance.now() * 0.004;
+        for (let i = 0; i < chevronMeshesRef.current.length; i++) {
+          const item = chevronMeshesRef.current[i];
+          const isHov = hoveredChevronIdxRef.current === i && !dragging;
+          const targetOp = isSteppingRef.current
+            ? 0.2
+            : isHov
+            ? 0.98
+            : 0.58 + Math.sin(now + i) * 0.08;
+          const mat = item.mesh.material as THREE.MeshBasicMaterial;
+          mat.opacity += (targetOp - mat.opacity) * 0.22;
+          const targetS = isHov ? 1.24 : 1.0;
+          const curS = item.mesh.scale.x;
+          item.mesh.scale.setScalar(curS + (targetS - curS) * 0.2);
+        }
+
         renderer.render(scene, camera);
 
         const trueCompass = normalizeDeg(panoHeadingRef.current + yawRef.current);
@@ -434,7 +864,6 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           roundedF !== lastReportedRef.current.fov
         ) {
           lastReportedRef.current = { heading: roundedH, fov: roundedF };
-          setCompassHeading(roundedH);
           onHeadingChangeRef.current(roundedH, roundedF);
         }
       };
@@ -449,7 +878,17 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         dom.removeEventListener("pointermove", onPointerMove);
         dom.removeEventListener("pointerup", onPointerUpOrCancel);
         dom.removeEventListener("pointercancel", onPointerUpOrCancel);
+        dom.removeEventListener("pointerleave", onPointerLeave);
         dom.removeEventListener("wheel", onWheel);
+        for (const item of chevronMeshesRef.current) {
+          (item.mesh.material as THREE.Material).dispose();
+          item.mesh.geometry.dispose();
+        }
+        chevronMeshesRef.current = [];
+        chevronTex.dispose();
+        cursorTex.dispose();
+        cursorGeo.dispose();
+        cursorMat.dispose();
         if (currentTexRef.current) {
           currentTexRef.current.dispose();
           currentTexRef.current = null;
@@ -462,7 +901,10 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         }
         rendererRef.current = null;
         materialRef.current = null;
+        chevronGroupRef.current = null;
+        chevronTexRef.current = null;
       };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Progressive, leak-free Google Street View tile stitching (Zoom 1 instant preview -> Zoom 2/3 crisp 4K)
@@ -504,7 +946,6 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           }
         }
 
-        // Load tiles in controlled parallel batches (max 8 concurrent) so browser never stalls
         const results: Array<{ x: number; y: number; img: HTMLImageElement | null }> = [];
         const concurrency = 8;
         for (let i = 0; i < coords.length; i += concurrency) {
@@ -524,11 +965,9 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
         const validCount = results.filter((r) => r.img !== null).length;
         if (validCount === 0) return false;
 
-        // Reuse or resize offscreen canvas to exact Google level width/height (ZERO black seam!)
         const canvas = canvasRef.current || document.createElement("canvas");
         canvasRef.current = canvas;
 
-        // Respect device GPU maxTextureSize so mobile/integrated GPUs NEVER crash
         const maxTex = rendererRef.current?.capabilities.maxTextureSize || 4096;
         const scale = Math.min(1, maxTex / Math.max(targetW, targetH));
         canvas.width = Math.round(targetW * scale);
@@ -555,11 +994,9 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
       };
 
       (async () => {
-        // Stage 1: Instant Zoom 1 preview (2 tiles, ~80–150ms)
         await stitchZoomLevel(1);
         if (myGen !== loadGenRef.current) return;
 
-        // Stage 2: Full crisp resolution (Zoom 3 on desktop 4K, Zoom 2 on narrow mobile / low GPU)
         const maxTex = rendererRef.current?.capabilities.maxTextureSize || 4096;
         const isSmallMobile = window.innerWidth < 640 && (navigator.hardwareConcurrency || 4) <= 4;
         const targetZoom = maxTex >= 4096 && !isSmallMobile && zoomSizes[3] ? 3 : 2;
@@ -572,17 +1009,17 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
     }, [panoId, tileSize, zoomSizes]);
 
     return (
-      <div className="relative h-full w-full overflow-hidden bg-[#0D0F13] select-none">
-        {/* WebGL Google Street View Sphere Canvas */}
+      <div className="relative h-full w-full overflow-hidden bg-[#0E2A3B] select-none">
+        {/* Full-bleed Google Street View 3D Sphere + Road-Plane Cursor & Chevrons */}
         <div
           ref={mountRef}
-          className={`h-full w-full transition-transform duration-200 ease-out ${
-            stepPulse ? "scale-[1.03]" : "scale-100"
-          } ${
+          className={`h-full w-full ${
             !allowPanZoom
               ? "cursor-default"
               : isDragging
               ? "cursor-grabbing"
+              : hoverRoadLink
+              ? "cursor-pointer"
               : "cursor-grab"
           }`}
         />
@@ -592,75 +1029,31 @@ const PanoramaViewer = forwardRef<PanoramaViewerHandle, PanoramaViewerProps>(
           className="pointer-events-none absolute inset-x-0 top-0 h-24"
           style={{
             background:
-              "linear-gradient(180deg, rgba(10,12,16,0.62) 0%, rgba(10,12,16,0.18) 55%, rgba(10,12,16,0) 100%)",
+              "linear-gradient(180deg, rgba(14,42,59,0.58) 0%, rgba(14,42,59,0.16) 55%, rgba(14,42,59,0) 100%)",
           }}
         />
 
         {/* NMPZ subtle indicator */}
         {!allowPanZoom && (
-          <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-lg bg-[#0F1115]/85 px-3 py-1.5 text-xs font-medium tracking-wide text-[#E5E7EB]">
-            <Lock className="h-3.5 w-3.5 text-[#E5483B]" />
+          <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-xl bg-[#0E2A3B]/90 border-2 border-[#FFB800]/60 px-3.5 py-1.5 text-xs font-bold tracking-wide text-[#FAF6EE] shadow-lg">
+            <Lock className="h-3.5 w-3.5 text-[#FFB800]" />
             <span>NMPZ — Kamera Terkunci</span>
           </div>
         )}
 
-        {/* GeoGuessr-style Ground-Projected Road Navigation Arrows */}
-        {allowMove && links.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-20 md:bottom-8 z-10 flex items-end justify-center">
-            <div className="relative h-24 w-72">
-              {links.map((lk, idx) => {
-                const rel = shortestAngleDiff(lk.bearing, compassHeading);
-                const rad = (rel * Math.PI) / 180;
-                const offsetX = Math.sin(rad) * 92;
-                const offsetY = -Math.cos(rad) * 34;
-                const isForward = Math.abs(rel) < 75;
-
-                return (
-                  <button
-                    key={`${lk.bearing}-${idx}`}
-                    type="button"
-                    disabled={isStepping}
-                    onClick={() => {
-                      setStepPulse(true);
-                      window.setTimeout(() => setStepPulse(false), 240);
-                      onStep(lk.stepToken);
-                    }}
-                    title={`Melangkah ke arah ${lk.bearing}°`}
-                    aria-label={`Melangkah ke arah ${lk.bearing} derajat`}
-                    style={{
-                      transform: `translate(calc(-50% + ${offsetX.toFixed(1)}px), calc(-50% + ${offsetY.toFixed(1)}px))`,
-                    }}
-                    className={`pointer-events-auto absolute left-1/2 top-1/2 flex h-11 w-11 items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
-                      isForward
-                        ? "bg-[#0F1115]/78 text-white shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:scale-110 hover:bg-[#E5483B] active:scale-95"
-                        : "bg-[#0F1115]/58 text-[#D1D5DB] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:scale-110 hover:bg-[#0F1115]/90 hover:text-white active:scale-95"
-                    }`}
-                  >
-                    <ChevronUp
-                      className="h-5 w-5"
-                      style={{ transform: `rotate(${rel.toFixed(1)}deg)` }}
-                      strokeWidth={2.6}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Quiet 2px top progress bar while sharpening 4K tiles — zero intrusive popup boxes */}
+        {/* Quiet top progress shimmer bar while sharpening 4K tiles or gliding along road */}
         {(isSharpening || isStepping) && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-40 h-[2px] overflow-hidden bg-white/10">
-            <div className="jn-indeterminate-bar h-full w-1/3 bg-[#E5483B]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-40 h-[3px] overflow-hidden bg-white/15">
+            <div className="jn-indeterminate-bar h-full w-1/3 bg-[#FFB800]" />
           </div>
         )}
 
-        {/* WebGL recovery notice (if GPU context temporarily lost) */}
+        {/* WebGL recovery notice */}
         {contextLost && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0F1115]/92 px-6 text-center">
-            <div className="max-w-sm space-y-2">
-              <p className="text-sm font-semibold text-white">Memulihkan grafis 360°...</p>
-              <p className="text-xs text-[#9CA3AF]">
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0E2A3B]/94 px-6 text-center">
+            <div className="max-w-sm space-y-2 rounded-2xl bg-[#FAF6EE] p-5 text-[#0E2A3B] shadow-2xl">
+              <p className="text-sm font-bold">Memulihkan tampilan 360°...</p>
+              <p className="text-xs text-[#4A6475]">
                 Jika layar belum kembali, muat ulang halaman untuk melanjutkan.
               </p>
             </div>

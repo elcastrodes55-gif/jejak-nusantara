@@ -9,11 +9,22 @@ export interface RevealEntry {
   guess: { lat: number; lng: number } | null;
   distanceLabel: string;
   score: number;
+  /** Optional custom player label & accent color for Mabar / Duel multiplayer reveals */
+  playerLabel?: string;
+  markerColor?: string;
 }
 
 interface ResultRevealMapProps {
   entries: RevealEntry[];
   className?: string;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function buildGeodesicArcLatLng(
@@ -55,30 +66,30 @@ function buildGeodesicArcLatLng(
   return coords;
 }
 
-function actualMarkerHtml(roundNumber: number, multi: boolean): string {
+function actualMarkerHtml(roundNumber: number, multiRounds: boolean): string {
   return `
-    <div style="display:flex;flex-direction:column;align-items:center;width:110px;">
-      <div style="background:#0F1115;color:#FFFFFF;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;margin-bottom:3px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);border:1.5px solid #2EA067;">
-        ${multi ? `R${roundNumber} Asli` : "Lokasi Asli"}
+    <div style="display:flex;flex-direction:column;align-items:center;width:116px;">
+      <div style="background:#0E2A3B;color:#FAF6EE;font-size:10px;font-weight:800;padding:2px 8px;border-radius:7px;margin-bottom:3px;white-space:nowrap;box-shadow:0 3px 10px rgba(14,42,59,0.45);border:2px solid #10B981;">
+        ${multiRounds ? `R${roundNumber} Asli` : "Lokasi Asli"}
       </div>
       <svg width="30" height="38" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="17" cy="40.5" rx="5.5" ry="2.3" fill="rgba(0,0,0,0.35)"/>
-        <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#2EA067" stroke="#FFFFFF" stroke-width="2.6"/>
-        <path d="M14 10V22M14 11L23 13.8L14 16.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="#F0B429"/>
+        <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#10B981" stroke="#FFFFFF" stroke-width="2.6"/>
+        <path d="M14 10V22M14 11L23 13.8L14 16.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="#FFB800"/>
       </svg>
     </div>
   `;
 }
 
-function guessMarkerHtml(roundNumber: number, multi: boolean): string {
+function guessMarkerHtml(label: string, color: string): string {
   return `
-    <div style="display:flex;flex-direction:column;align-items:center;width:110px;">
-      <div style="background:#0F1115;color:#FFFFFF;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;margin-bottom:3px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.45);border:1.5px solid #E5483B;">
-        ${multi ? `R${roundNumber}` : "Tebakanmu"}
+    <div style="display:flex;flex-direction:column;align-items:center;width:120px;">
+      <div style="background:#0E2A3B;color:#FAF6EE;font-size:10px;font-weight:800;padding:2px 8px;border-radius:7px;margin-bottom:3px;white-space:nowrap;max-width:116px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 10px rgba(14,42,59,0.45);border:2px solid ${color};">
+        ${escapeHtml(label)}
       </div>
       <svg width="28" height="36" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="17" cy="40.5" rx="5.5" ry="2.3" fill="rgba(0,0,0,0.35)"/>
-        <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#E5483B" stroke="#FFFFFF" stroke-width="2.6"/>
+        <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="${color}" stroke="#FFFFFF" stroke-width="2.6"/>
         <circle cx="17" cy="15.5" r="4.6" fill="#FFFFFF"/>
       </svg>
     </div>
@@ -95,7 +106,11 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
     let disposed = false;
     let map: LType.Map | null = null;
     let ro: ResizeObserver | null = null;
-    const multi = entries.length > 1;
+
+    const distinctActuals = new Set(
+      entries.map((e) => `${e.actual.lat.toFixed(5)},${e.actual.lng.toFixed(5)}`)
+    );
+    const multiRounds = distinctActuals.size > 1;
 
     (async () => {
       const L = (await import("leaflet")).default;
@@ -114,7 +129,6 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
       map.attributionControl.setPrefix(false);
       L.control.zoom({ position: "bottomright" }).addTo(map);
 
-      // Authentic Google Maps tiles in Bahasa Indonesia
       L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=id&x={x}&y={y}&z={z}&scale=2", {
         subdomains: ["0", "1", "2", "3"],
         maxZoom: 20,
@@ -122,10 +136,16 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
       }).addTo(map);
 
       const boundsPoints: [number, number][] = [];
+      const placedActuals = new Set<string>();
 
       for (const entry of entries) {
         const actualPt: [number, number] = [entry.actual.lat, entry.actual.lng];
+        const actualKey = `${entry.actual.lat.toFixed(5)},${entry.actual.lng.toFixed(5)}`;
         boundsPoints.push(actualPt);
+
+        const pinColor = entry.markerColor || "#FF5A36";
+        const pinLabel =
+          entry.playerLabel || (multiRounds ? `R${entry.roundNumber}` : "Tebakanmu");
 
         if (entry.guess) {
           const guessPt: [number, number] = [entry.guess.lat, entry.guess.lng];
@@ -134,14 +154,14 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
           const arc = buildGeodesicArcLatLng(guessPt, actualPt, 48);
 
           L.polyline(arc, {
-            color: "#0F1115",
+            color: "#0E2A3B",
             weight: 5.5,
             opacity: 0.78,
             lineCap: "round",
           }).addTo(map);
 
           L.polyline(arc, {
-            color: "#FFFFFF",
+            color: entry.markerColor ? pinColor : "#FFFFFF",
             weight: 2.6,
             dashArray: "6 7",
             opacity: 0.96,
@@ -150,20 +170,23 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
 
           const guessIcon = L.divIcon({
             className: "jn-leaflet-pin-icon",
-            html: guessMarkerHtml(entry.roundNumber, multi),
-            iconSize: [110, 60],
-            iconAnchor: [55, 56],
+            html: guessMarkerHtml(pinLabel, pinColor),
+            iconSize: [120, 60],
+            iconAnchor: [60, 56],
           });
           L.marker(guessPt, { icon: guessIcon, zIndexOffset: 200 }).addTo(map);
         }
 
-        const actualIcon = L.divIcon({
-          className: "jn-leaflet-pin-icon",
-          html: actualMarkerHtml(entry.roundNumber, multi),
-          iconSize: [110, 62],
-          iconAnchor: [55, 58],
-        });
-        L.marker(actualPt, { icon: actualIcon, zIndexOffset: 300 }).addTo(map);
+        if (!placedActuals.has(actualKey)) {
+          placedActuals.add(actualKey);
+          const actualIcon = L.divIcon({
+            className: "jn-leaflet-pin-icon",
+            html: actualMarkerHtml(entry.roundNumber, multiRounds),
+            iconSize: [116, 62],
+            iconAnchor: [58, 58],
+          });
+          L.marker(actualPt, { icon: actualIcon, zIndexOffset: 320 }).addTo(map);
+        }
       }
 
       if (boundsPoints.length === 1) {
@@ -173,7 +196,7 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
         map.fitBounds(bounds, {
           paddingTopLeft: [64, 72],
           paddingBottomRight: [64, 56],
-          maxZoom: multi ? 13 : 15,
+          maxZoom: multiRounds ? 13 : 15,
           animate: true,
           duration: 0.7,
         });
