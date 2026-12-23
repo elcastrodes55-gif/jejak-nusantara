@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SealedStepPayload, unsealPayload } from "@/lib/cryptoToken";
-import { fetchRoadNeighbors } from "@/lib/kartaview";
+import { resolveGsvStep } from "@/lib/streetview";
 
 export const dynamic = "force-dynamic";
 
@@ -13,27 +13,18 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = unsealPayload<SealedStepPayload>(stepToken);
-    if (!payload || !payload.panoUrl) {
+    if (!payload?.panoId) {
       return NextResponse.json({ error: "Langkah tidak dapat dibuka." }, { status: 400 });
     }
 
-    const neighbors = await fetchRoadNeighbors(
-      payload.lat,
-      payload.lng,
-      payload.photoId,
-      payload.sequenceId
-    );
+    const stepView = await resolveGsvStep(payload.panoId);
+    if (!stepView) {
+      return NextResponse.json({ error: "Panorama berikutnya tidak tersedia." }, { status: 404 });
+    }
 
-    return NextResponse.json(
-      {
-        photoId: payload.photoId,
-        panoUrl: payload.panoUrl,
-        previewUrl: payload.previewUrl,
-        heading: payload.heading,
-        neighbors,
-      },
-      { headers: { "Cache-Control": "no-store, max-age=0" } }
-    );
+    return NextResponse.json(stepView, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch {
     return NextResponse.json({ error: "Gagal berpindah lokasi." }, { status: 500 });
   }

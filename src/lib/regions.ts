@@ -1,117 +1,282 @@
-export type IslandRegionFilter =
-  | "all"
-  | "sumatera"
+export type MapRegionId =
+  | "indonesia"
+  | "manado"
+  | "sulawesi"
   | "jawa"
+  | "sumatera"
   | "bali"
   | "nusra"
-  | "kalimantan"
-  | "sulawesi";
+  | "kalimantan";
 
-export interface IndonesiaCorridor {
+export interface UrbanSamplingZone {
   id: string;
-  name: string;
+  city: string;
   province: string;
-  islandGroup: Exclude<IslandRegionFilter, "all">;
-  /** Wide geographic corridor [minLat, maxLat, minLng, maxLng] spanning cities, suburbs, coastal & rural roads */
+  regionGroup: Exclude<MapRegionId, "indonesia" | "manado">;
+  /** Tight urban/town street bounding box [minLat, maxLat, minLng, maxLng] — avoids uninhabited forests */
   bounds: [number, number, number, number];
-  /** Core hub anchor used only for fallback radius bias if random outer scatter lands in ocean/forest */
-  hub: [number, number];
-  /** Relative selection weight so all major islands appear with fair diversity */
+  /** Core center of town for fallback snap */
+  center: [number, number];
+  /** Relative selection weight inside its region */
   weight: number;
+  /** True when part of the dedicated Manado map */
+  isManado?: boolean;
 }
 
-export const REGION_LABELS: Record<IslandRegionFilter, { title: string; subtitle: string }> = {
-  all: { title: "Seluruh Nusantara", subtitle: "Acak lintas semua pulau Indonesia" },
-  sumatera: { title: "Sumatera", subtitle: "Aceh, Medan & Palembang" },
-  jawa: { title: "Jawa & Banten", subtitle: "Jakarta, Bandung & Surabaya" },
-  bali: { title: "Bali", subtitle: "Denpasar, Ubud & Singaraja" },
-  nusra: { title: "Nusa Tenggara", subtitle: "Lombok, Mataram & Kupang" },
-  kalimantan: { title: "Kalimantan", subtitle: "Pontianak & Balikpapan" },
-  sulawesi: { title: "Sulawesi", subtitle: "Makassar, Palu & Manado" },
+export interface MapDefinition {
+  id: MapRegionId;
+  name: string;
+  shortName: string;
+  tagline: string;
+  badge?: string;
+  /** Default Google Maps viewport [lat, lng, zoom] for guessing */
+  mapCenter: [number, number];
+  mapZoom: number;
+  mapMaxBounds: [[number, number], [number, number]];
+  /** Tight exponential scoring scale (km): 5000 * exp(-d / scaleKm) */
+  scoreScaleKm: number;
+  /** Distance (km) that awards a perfect 5,000 */
+  perfectRadiusKm: number;
+}
+
+export const MAP_DEFINITIONS: Record<MapRegionId, MapDefinition> = {
+  indonesia: {
+    id: "indonesia",
+    name: "Seluruh Indonesia",
+    shortName: "Indonesia",
+    tagline: "Jalanan kota & pesisir dari Sumatera sampai Maluku",
+    mapCenter: [-2.2, 117.5],
+    mapZoom: 4.5,
+    mapMaxBounds: [
+      [-15.0, 90.0],
+      [10.5, 145.0],
+    ],
+    scoreScaleKm: 245,
+    perfectRadiusKm: 0.15,
+  },
+  manado: {
+    id: "manado",
+    name: "Khusus Manado",
+    shortName: "Manado",
+    tagline: "Boulevard, Wenang, Sario, Malalayang hingga Mapanget",
+    badge: "SPESIAL",
+    mapCenter: [1.482, 124.848],
+    mapZoom: 12.2,
+    mapMaxBounds: [
+      [1.36, 124.71],
+      [1.61, 125.01],
+    ],
+    scoreScaleKm: 2.6,
+    perfectRadiusKm: 0.03,
+  },
+  sulawesi: {
+    id: "sulawesi",
+    name: "Sulawesi",
+    shortName: "Sulawesi",
+    tagline: "Merata di 6 provinsi — Manado, Gorontalo, Palu, Makassar, Kendari",
+    mapCenter: [-1.8, 121.6],
+    mapZoom: 5.7,
+    mapMaxBounds: [
+      [-7.5, 116.5],
+      [3.5, 127.5],
+    ],
+    scoreScaleKm: 90,
+    perfectRadiusKm: 0.1,
+  },
+  jawa: {
+    id: "jawa",
+    name: "Jawa & Banten",
+    shortName: "Jawa",
+    tagline: "Jakarta, Bandung, Semarang, Yogyakarta, Surabaya & Malang",
+    mapCenter: [-7.15, 109.9],
+    mapZoom: 6.5,
+    mapMaxBounds: [
+      [-10.2, 104.2],
+      [-4.8, 115.6],
+    ],
+    scoreScaleKm: 85,
+    perfectRadiusKm: 0.1,
+  },
+  sumatera: {
+    id: "sumatera",
+    name: "Sumatera",
+    shortName: "Sumatera",
+    tagline: "Medan, Padang, Pekanbaru, Batam, Palembang & Lampung",
+    mapCenter: [-0.8, 101.8],
+    mapZoom: 5.5,
+    mapMaxBounds: [
+      [-7.5, 93.5],
+      [6.8, 108.5],
+    ],
+    scoreScaleKm: 120,
+    perfectRadiusKm: 0.1,
+  },
+  bali: {
+    id: "bali",
+    name: "Bali",
+    shortName: "Bali",
+    tagline: "Denpasar, Kuta, Sanur, Ubud, Gianyar & Singaraja",
+    mapCenter: [-8.42, 115.18],
+    mapZoom: 9.2,
+    mapMaxBounds: [
+      [-9.1, 114.2],
+      [-7.85, 116.0],
+    ],
+    scoreScaleKm: 13,
+    perfectRadiusKm: 0.05,
+  },
+  nusra: {
+    id: "nusra",
+    name: "Nusa Tenggara",
+    shortName: "Nusra",
+    tagline: "Mataram, Lombok, Sumbawa, Labuan Bajo, Flores & Kupang",
+    mapCenter: [-8.95, 119.8],
+    mapZoom: 6.5,
+    mapMaxBounds: [
+      [-11.5, 115.2],
+      [-7.0, 125.5],
+    ],
+    scoreScaleKm: 85,
+    perfectRadiusKm: 0.1,
+  },
+  kalimantan: {
+    id: "kalimantan",
+    name: "Kalimantan",
+    shortName: "Kalimantan",
+    tagline: "Pontianak, Palangkaraya, Banjarmasin, Balikpapan, Samarinda",
+    mapCenter: [-0.6, 114.2],
+    mapZoom: 5.6,
+    mapMaxBounds: [
+      [-5.2, 107.2],
+      [5.0, 120.2],
+    ],
+    scoreScaleKm: 120,
+    perfectRadiusKm: 0.1,
+  },
 };
 
-/**
- * 41 verified wide Indonesian corridors with active 360° SPHERE street-level imagery.
- * Every round dynamically discovers fresh random roads inside these wide corridors via live APIs
- * (never a hardcoded sequence of fixed points).
- */
-export const INDONESIA_CORRIDORS: IndonesiaCorridor[] = [
-  // === SUMATERA ===
-  { id: "aceh", name: "Banda Aceh & Aceh Besar", province: "Aceh", islandGroup: "sumatera", bounds: [5.46, 5.61, 95.27, 95.42], hub: [5.5483, 95.3238], weight: 1.0 },
-  { id: "medan", name: "Medan, Binjai & Deli Serdang", province: "Sumatera Utara", islandGroup: "sumatera", bounds: [3.46, 3.72, 98.48, 98.82], hub: [3.5952, 98.6722], weight: 1.2 },
-  { id: "toba", name: "Pematangsiantar & Kawasan Toba", province: "Sumatera Utara", islandGroup: "sumatera", bounds: [2.85, 3.06, 98.95, 99.15], hub: [2.9595, 99.0687], weight: 0.9 },
-  { id: "padang", name: "Padang & Pesisir Minang", province: "Sumatera Barat", islandGroup: "sumatera", bounds: [-1.02, -0.78, 100.28, 100.47], hub: [-0.9471, 100.4172], weight: 1.1 },
-  { id: "pekanbaru", name: "Pekanbaru & Kampar", province: "Riau", islandGroup: "sumatera", bounds: [0.40, 0.62, 101.35, 101.55], hub: [0.5071, 101.4478], weight: 1.1 },
-  { id: "batam", name: "Batam & Kepulauan Riau", province: "Kepulauan Riau", islandGroup: "sumatera", bounds: [1.02, 1.18, 103.93, 104.12], hub: [1.1301, 104.0529], weight: 1.0 },
-  { id: "jambi", name: "Kota Jambi & Sekitarnya", province: "Jambi", islandGroup: "sumatera", bounds: [-1.69, -1.55, 103.53, 103.68], hub: [-1.6101, 103.6131], weight: 0.9 },
-  { id: "bengkulu", name: "Bengkulu & Pesisir Barat", province: "Bengkulu", islandGroup: "sumatera", bounds: [-3.88, -3.74, 102.23, 102.35], hub: [-3.8004, 102.2655], weight: 0.9 },
-  { id: "babel", name: "Pangkalpinang & Pulau Bangka", province: "Kepulauan Bangka Belitung", islandGroup: "sumatera", bounds: [-2.19, -2.07, 106.06, 106.17], hub: [-2.1316, 106.1169], weight: 0.9 },
-  { id: "palembang", name: "Palembang & Musi", province: "Sumatera Selatan", islandGroup: "sumatera", bounds: [-3.08, -2.88, 104.68, 104.86], hub: [-2.9761, 104.7754], weight: 1.2 },
-  { id: "lampung", name: "Bandar Lampung & Teluk Betung", province: "Lampung", islandGroup: "sumatera", bounds: [-5.50, -5.32, 105.19, 105.34], hub: [-5.4292, 105.2610], weight: 1.0 },
-
-  // === JAWA & BANTEN ===
-  { id: "banten", name: "Tangerang & Banten", province: "Banten", islandGroup: "jawa", bounds: [-6.35, -6.08, 106.48, 106.74], hub: [-6.1783, 106.6319], weight: 1.0 },
-  { id: "jakarta", name: "DKI Jakarta", province: "DKI Jakarta", islandGroup: "jawa", bounds: [-6.36, -6.10, 106.73, 106.96], hub: [-6.2088, 106.8456], weight: 1.0 },
-  { id: "bogor", name: "Bogor, Depok & Puncak", province: "Jawa Barat", islandGroup: "jawa", bounds: [-6.70, -6.38, 106.72, 106.95], hub: [-6.5971, 106.8060], weight: 0.9 },
-  { id: "sukabumi", name: "Sukabumi & Priangan Barat", province: "Jawa Barat", islandGroup: "jawa", bounds: [-6.98, -6.88, 106.86, 107.00], hub: [-6.9277, 106.9300], weight: 0.8 },
-  { id: "bandung", name: "Bandung Raya & Cimahi", province: "Jawa Barat", islandGroup: "jawa", bounds: [-7.05, -6.80, 107.48, 107.76], hub: [-6.9175, 107.6191], weight: 1.1 },
-  { id: "tasikmalaya", name: "Tasikmalaya & Priangan Timur", province: "Jawa Barat", islandGroup: "jawa", bounds: [-7.40, -7.26, 108.15, 108.28], hub: [-7.3274, 108.2207], weight: 0.8 },
-  { id: "cirebon", name: "Cirebon & Pantura Barat", province: "Jawa Barat", islandGroup: "jawa", bounds: [-6.80, -6.66, 108.48, 108.60], hub: [-6.7320, 108.5523], weight: 0.9 },
-  { id: "purwokerto", name: "Purwokerto & Banyumas", province: "Jawa Tengah", islandGroup: "jawa", bounds: [-7.49, -7.36, 109.17, 109.30], hub: [-7.4244, 109.2302], weight: 0.9 },
-  { id: "magelang", name: "Magelang & Kedu", province: "Jawa Tengah", islandGroup: "jawa", bounds: [-7.55, -7.42, 110.16, 110.28], hub: [-7.4797, 110.2177], weight: 0.8 },
-  { id: "semarang", name: "Semarang & Kendal", province: "Jawa Tengah", islandGroup: "jawa", bounds: [-7.12, -6.92, 110.28, 110.52], hub: [-6.9667, 110.4167], weight: 1.1 },
-  { id: "solo", name: "Surakarta & Solo Raya", province: "Jawa Tengah", islandGroup: "jawa", bounds: [-7.65, -7.50, 110.74, 110.90], hub: [-7.5755, 110.8243], weight: 1.0 },
-  { id: "yogyakarta", name: "Yogyakarta, Sleman & Bantul", province: "DI Yogyakarta", islandGroup: "jawa", bounds: [-7.94, -7.68, 110.26, 110.50], hub: [-7.7956, 110.3695], weight: 1.2 },
-  { id: "kediri", name: "Kediri & Lembah Brantas", province: "Jawa Timur", islandGroup: "jawa", bounds: [-7.90, -7.76, 111.96, 112.08], hub: [-7.8480, 112.0178], weight: 0.8 },
-  { id: "surabaya", name: "Surabaya, Sidoarjo & Gresik", province: "Jawa Timur", islandGroup: "jawa", bounds: [-7.46, -7.16, 112.60, 112.84], hub: [-7.2575, 112.7521], weight: 1.1 },
-  { id: "malang", name: "Malang Raya & Batu", province: "Jawa Timur", islandGroup: "jawa", bounds: [-8.08, -7.84, 112.52, 112.72], hub: [-7.9666, 112.6326], weight: 1.0 },
-  { id: "jember", name: "Jember & Tapal Kuda", province: "Jawa Timur", islandGroup: "jawa", bounds: [-8.24, -8.12, 113.62, 113.78], hub: [-8.1724, 113.7007], weight: 0.8 },
-  { id: "banyuwangi", name: "Banyuwangi & Selat Bali", province: "Jawa Timur", islandGroup: "jawa", bounds: [-8.28, -8.14, 114.30, 114.42], hub: [-8.2192, 114.3691], weight: 0.9 },
-
-  // === BALI & NUSA TENGGARA ===
-  { id: "bali_selatan", name: "Denpasar, Badung, Gianyar & Ubud", province: "Bali", islandGroup: "bali", bounds: [-8.80, -8.46, 115.08, 115.36], hub: [-8.6705, 115.2126], weight: 1.6 },
-  { id: "bali_utara", name: "Singaraja & Bali Utara", province: "Bali", islandGroup: "bali", bounds: [-8.18, -8.08, 115.02, 115.16], hub: [-8.1120, 115.0882], weight: 1.0 },
-  { id: "lombok", name: "Mataram & Lombok Barat", province: "Nusa Tenggara Barat", islandGroup: "nusra", bounds: [-8.64, -8.52, 116.06, 116.20], hub: [-8.5833, 116.1167], weight: 1.2 },
-  { id: "kupang", name: "Kupang & Timor Barat", province: "Nusa Tenggara Timur", islandGroup: "nusra", bounds: [-10.22, -10.13, 123.56, 123.69], hub: [-10.1772, 123.6450], weight: 1.1 },
-
-  // === KALIMANTAN ===
-  { id: "pontianak", name: "Pontianak & Khatulistiwa", province: "Kalimantan Barat", islandGroup: "kalimantan", bounds: [-0.10, 0.04, 109.26, 109.42], hub: [-0.0263, 109.3425], weight: 1.3 },
-  { id: "singkawang", name: "Singkawang & Pesisir Kalbar", province: "Kalimantan Barat", islandGroup: "kalimantan", bounds: [0.85, 0.95, 108.94, 109.04], hub: [0.9062, 108.9844], weight: 1.0 },
-  { id: "palangkaraya", name: "Palangkaraya & Kalteng", province: "Kalimantan Tengah", islandGroup: "kalimantan", bounds: [-2.27, -2.16, 113.86, 113.97], hub: [-2.2136, 113.9108], weight: 1.2 },
-  { id: "banjarmasin", name: "Banjarmasin & Banjarbaru", province: "Kalimantan Selatan", islandGroup: "kalimantan", bounds: [-3.46, -3.26, 114.54, 114.86], hub: [-3.3194, 114.5908], weight: 1.3 },
-  { id: "balikpapan", name: "Balikpapan & Teluk Balikpapan", province: "Kalimantan Timur", islandGroup: "kalimantan", bounds: [-1.29, -1.18, 116.80, 116.94], hub: [-1.2379, 116.8529], weight: 1.3 },
-  { id: "samarinda", name: "Samarinda & Sungai Mahakam", province: "Kalimantan Timur", islandGroup: "kalimantan", bounds: [-0.57, -0.44, 117.08, 117.22], hub: [-0.5022, 117.1536], weight: 1.3 },
-
-  // === SULAWESI ===
-  { id: "makassar", name: "Makassar, Gowa & Maros", province: "Sulawesi Selatan", islandGroup: "sulawesi", bounds: [-5.26, -5.04, 119.38, 119.56], hub: [-5.1477, 119.4327], weight: 1.6 },
-  { id: "palu", name: "Palu & Teluk Palu", province: "Sulawesi Tengah", islandGroup: "sulawesi", bounds: [-0.95, -0.84, 119.82, 119.93], hub: [-0.8917, 119.8707], weight: 1.2 },
-  { id: "kendari", name: "Kendari & Teluk Kendari", province: "Sulawesi Tenggara", islandGroup: "sulawesi", bounds: [-4.04, -3.94, 122.46, 122.58], hub: [-3.9985, 122.5129], weight: 1.2 },
-  { id: "gorontalo", name: "Gorontalo", province: "Gorontalo", islandGroup: "sulawesi", bounds: [0.50, 0.59, 123.01, 123.10], hub: [0.5435, 123.0568], weight: 1.1 },
-  { id: "manado", name: "Manado & Minahasa", province: "Sulawesi Utara", islandGroup: "sulawesi", bounds: [1.40, 1.54, 124.78, 124.92], hub: [1.4748, 124.8421], weight: 1.4 },
+export const MAP_ORDER: MapRegionId[] = [
+  "indonesia",
+  "manado",
+  "sulawesi",
+  "jawa",
+  "sumatera",
+  "bali",
+  "nusra",
+  "kalimantan",
 ];
 
 /**
- * Strict bounding check ensuring coordinates fall within Indonesian territory
- * and exclude neighboring countries (Singapore, Malaysia, Brunei, Timor-Leste, PNG).
+ * Curated urban, town, and coastal street boxes across Indonesia with verified
+ * official 2022–2026 Google Street View car coverage. Tight town footprints guarantee
+ * playable streets with real buildings, shops, signs, and zero random deep-forest drops.
  */
+export const INDONESIA_URBAN_ZONES: UrbanSamplingZone[] = [
+  // ==================== MANADO (10 Dedicated Kecamatan Zones) ====================
+  { id: "mdo_wenang", city: "Manado (Wenang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.482, 1.497, 124.835, 124.849], center: [1.4895, 124.8415], weight: 1.2, isManado: true },
+  { id: "mdo_boulevard", city: "Manado (Boulevard)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.468, 1.488, 124.828, 124.841], center: [1.4795, 124.8348], weight: 1.2, isManado: true },
+  { id: "mdo_sario", city: "Manado (Sario)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.464, 1.479, 124.832, 124.844], center: [1.4720, 124.8380], weight: 1.1, isManado: true },
+  { id: "mdo_wanea", city: "Manado (Wanea)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.456, 1.476, 124.840, 124.855], center: [1.4660, 124.8465], weight: 1.1, isManado: true },
+  { id: "mdo_malalayang", city: "Manado (Malalayang)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.448, 1.465, 124.792, 124.831], center: [1.4555, 124.8120], weight: 1.1, isManado: true },
+  { id: "mdo_tikala", city: "Manado (Tikala)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.474, 1.491, 124.849, 124.866], center: [1.4820, 124.8570], weight: 1.1, isManado: true },
+  { id: "mdo_paaldua", city: "Manado (Paal Dua)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.476, 1.497, 124.862, 124.885], center: [1.4865, 124.8725], weight: 1.1, isManado: true },
+  { id: "mdo_singkil", city: "Manado (Singkil)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.494, 1.509, 124.844, 124.864], center: [1.5010, 124.8535], weight: 1.0, isManado: true },
+  { id: "mdo_tuminting", city: "Manado (Tuminting)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.500, 1.520, 124.841, 124.856], center: [1.5090, 124.8475], weight: 1.0, isManado: true },
+  { id: "mdo_mapanget", city: "Manado (Mapanget & Paniki)", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.498, 1.526, 124.874, 124.912], center: [1.5110, 124.8920], weight: 1.0, isManado: true },
+
+  // ==================== SULAWESI (Evenly Balanced Across ALL 6 Provinces) ====================
+  { id: "sul_tomohon", city: "Tomohon", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.305, 1.345, 124.825, 124.855], center: [1.3266, 124.8404], weight: 1.1 },
+  { id: "sul_bitung", city: "Bitung", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [1.432, 1.462, 125.125, 125.205], center: [1.4451, 125.1825], weight: 1.1 },
+  { id: "sul_kotamobagu", city: "Kotamobagu", province: "Sulawesi Utara", regionGroup: "sulawesi", bounds: [0.715, 0.745, 124.295, 124.330], center: [0.7300, 124.3100], weight: 0.9 },
+  { id: "sul_gorontalo", city: "Gorontalo", province: "Gorontalo", regionGroup: "sulawesi", bounds: [0.525, 0.565, 123.040, 123.080], center: [0.5435, 123.0568], weight: 1.3 },
+  { id: "sul_palu", city: "Palu", province: "Sulawesi Tengah", regionGroup: "sulawesi", bounds: [-0.925, -0.865, 119.845, 119.905], center: [-0.8917, 119.8707], weight: 1.4 },
+  { id: "sul_luwuk", city: "Luwuk", province: "Sulawesi Tengah", regionGroup: "sulawesi", bounds: [-0.965, -0.935, 122.775, 122.805], center: [-0.9500, 122.7900], weight: 0.8 },
+  { id: "sul_mamuju", city: "Mamuju", province: "Sulawesi Barat", regionGroup: "sulawesi", bounds: [-2.695, -2.660, 118.870, 118.905], center: [-2.6770, 118.8860], weight: 1.2 },
+  { id: "sul_makassar", city: "Makassar", province: "Sulawesi Selatan", regionGroup: "sulawesi", bounds: [-5.195, -5.105, 119.405, 119.485], center: [-5.1477, 119.4327], weight: 1.5 },
+  { id: "sul_parepare", city: "Parepare", province: "Sulawesi Selatan", regionGroup: "sulawesi", bounds: [-4.035, -3.995, 119.615, 119.645], center: [-4.0135, 119.6255], weight: 0.9 },
+  { id: "sul_toraja", city: "Rantepao (Toraja Utara)", province: "Sulawesi Selatan", regionGroup: "sulawesi", bounds: [-2.985, -2.955, 119.885, 119.915], center: [-2.9700, 119.8980], weight: 0.9 },
+  { id: "sul_kendari", city: "Kendari", province: "Sulawesi Tenggara", regionGroup: "sulawesi", bounds: [-4.020, -3.960, 122.490, 122.565], center: [-3.9985, 122.5129], weight: 1.3 },
+  { id: "sul_baubau", city: "Baubau", province: "Sulawesi Tenggara", regionGroup: "sulawesi", bounds: [-5.485, -5.450, 122.590, 122.630], center: [-5.4660, 122.6080], weight: 0.9 },
+
+  // ==================== JAWA & BANTEN ====================
+  { id: "jaw_jakarta", city: "Jakarta", province: "DKI Jakarta", regionGroup: "jawa", bounds: [-6.295, -6.135, 106.765, 106.915], center: [-6.2088, 106.8456], weight: 1.2 },
+  { id: "jaw_tangerang", city: "Tangerang & BSD", province: "Banten", regionGroup: "jawa", bounds: [-6.310, -6.165, 106.605, 106.720], center: [-6.2300, 106.6600], weight: 0.9 },
+  { id: "jaw_serang", city: "Serang & Cilegon", province: "Banten", regionGroup: "jawa", bounds: [-6.140, -6.095, 106.135, 106.185], center: [-6.1150, 106.1600], weight: 0.8 },
+  { id: "jaw_bogor", city: "Bogor", province: "Jawa Barat", regionGroup: "jawa", bounds: [-6.630, -6.555, 106.770, 106.835], center: [-6.5971, 106.8060], weight: 1.0 },
+  { id: "jaw_bandung", city: "Bandung", province: "Jawa Barat", regionGroup: "jawa", bounds: [-6.955, -6.865, 107.565, 107.675], center: [-6.9175, 107.6191], weight: 1.2 },
+  { id: "jaw_cirebon", city: "Cirebon", province: "Jawa Barat", regionGroup: "jawa", bounds: [-6.755, -6.700, 108.530, 108.575], center: [-6.7320, 108.5523], weight: 0.9 },
+  { id: "jaw_tasik", city: "Tasikmalaya", province: "Jawa Barat", regionGroup: "jawa", bounds: [-7.355, -7.305, 108.195, 108.245], center: [-7.3274, 108.2207], weight: 0.8 },
+  { id: "jaw_purwokerto", city: "Purwokerto", province: "Jawa Tengah", regionGroup: "jawa", bounds: [-7.445, -7.400, 109.210, 109.260], center: [-7.4244, 109.2302], weight: 0.9 },
+  { id: "jaw_semarang", city: "Semarang", province: "Jawa Tengah", regionGroup: "jawa", bounds: [-7.040, -6.960, 110.370, 110.465], center: [-6.9867, 110.4167], weight: 1.2 },
+  { id: "jaw_solo", city: "Surakarta (Solo)", province: "Jawa Tengah", regionGroup: "jawa", bounds: [-7.595, -7.535, 110.785, 110.855], center: [-7.5655, 110.8243], weight: 1.1 },
+  { id: "jaw_magelang", city: "Magelang", province: "Jawa Tengah", regionGroup: "jawa", bounds: [-7.500, -7.455, 110.200, 110.235], center: [-7.4797, 110.2177], weight: 0.8 },
+  { id: "jaw_yogya", city: "Yogyakarta", province: "DI Yogyakarta", regionGroup: "jawa", bounds: [-7.835, -7.755, 110.335, 110.415], center: [-7.7956, 110.3695], weight: 1.2 },
+  { id: "jaw_surabaya", city: "Surabaya", province: "Jawa Timur", regionGroup: "jawa", bounds: [-7.335, -7.230, 112.690, 112.790], center: [-7.2750, 112.7420], weight: 1.2 },
+  { id: "jaw_malang", city: "Malang & Batu", province: "Jawa Timur", regionGroup: "jawa", bounds: [-8.005, -7.925, 112.595, 112.665], center: [-7.9666, 112.6326], weight: 1.1 },
+  { id: "jaw_kediri", city: "Kediri", province: "Jawa Timur", regionGroup: "jawa", bounds: [-7.845, -7.795, 111.995, 112.040], center: [-7.8200, 112.0178], weight: 0.8 },
+  { id: "jaw_banyuwangi", city: "Banyuwangi", province: "Jawa Timur", regionGroup: "jawa", bounds: [-8.245, -8.195, 114.345, 114.385], center: [-8.2192, 114.3691], weight: 0.9 },
+
+  // ==================== SUMATERA ====================
+  { id: "sum_medan", city: "Medan", province: "Sumatera Utara", regionGroup: "sumatera", bounds: [3.545, 3.635, 98.625, 98.715], center: [3.5890, 98.6740], weight: 1.4 },
+  { id: "sum_siantar", city: "Pematangsiantar", province: "Sumatera Utara", regionGroup: "sumatera", bounds: [2.940, 2.980, 99.045, 99.085], center: [2.9595, 99.0687], weight: 0.9 },
+  { id: "sum_padang", city: "Padang", province: "Sumatera Barat", regionGroup: "sumatera", bounds: [-0.975, -0.895, 100.345, 100.405], center: [-0.9471, 100.3700], weight: 1.3 },
+  { id: "sum_bukittinggi", city: "Bukittinggi", province: "Sumatera Barat", regionGroup: "sumatera", bounds: [-0.320, -0.290, 100.355, 100.385], center: [-0.3056, 100.3692], weight: 1.0 },
+  { id: "sum_pekanbaru", city: "Pekanbaru", province: "Riau", regionGroup: "sumatera", bounds: [0.470, 0.545, 101.405, 101.485], center: [0.5071, 101.4478], weight: 1.3 },
+  { id: "sum_batam", city: "Batam", province: "Kepulauan Riau", regionGroup: "sumatera", bounds: [1.090, 1.155, 103.985, 104.075], center: [1.1301, 104.0329], weight: 1.2 },
+  { id: "sum_jambi", city: "Jambi", province: "Jambi", regionGroup: "sumatera", bounds: [-1.640, -1.585, 103.580, 103.645], center: [-1.6101, 103.6131], weight: 1.1 },
+  { id: "sum_bengkulu", city: "Bengkulu", province: "Bengkulu", regionGroup: "sumatera", bounds: [-3.835, -3.780, 102.245, 102.305], center: [-3.8004, 102.2655], weight: 1.0 },
+  { id: "sum_palembang", city: "Palembang", province: "Sumatera Selatan", regionGroup: "sumatera", bounds: [-3.015, -2.935, 104.720, 104.795], center: [-2.9761, 104.7654], weight: 1.4 },
+  { id: "sum_babel", city: "Pangkalpinang", province: "Kepulauan Bangka Belitung", regionGroup: "sumatera", bounds: [-2.155, -2.105, 106.090, 106.140], center: [-2.1316, 106.1169], weight: 1.0 },
+  { id: "sum_lampung", city: "Bandar Lampung", province: "Lampung", regionGroup: "sumatera", bounds: [-5.450, -5.375, 105.235, 105.295], center: [-5.4200, 105.2610], weight: 1.2 },
+
+  // ==================== BALI ====================
+  { id: "bal_denpasar", city: "Denpasar", province: "Bali", regionGroup: "bali", bounds: [-8.700, -8.630, 115.190, 115.255], center: [-8.6650, 115.2200], weight: 1.4 },
+  { id: "bal_kuta", city: "Kuta & Seminyak", province: "Bali", regionGroup: "bali", bounds: [-8.735, -8.675, 115.155, 115.188], center: [-8.7050, 115.1720], weight: 1.2 },
+  { id: "bal_canggu", city: "Canggu & Badung", province: "Bali", regionGroup: "bali", bounds: [-8.665, -8.615, 115.125, 115.175], center: [-8.6450, 115.1450], weight: 1.0 },
+  { id: "bal_nusadua", city: "Jimbaran & Nusa Dua", province: "Bali", regionGroup: "bali", bounds: [-8.815, -8.765, 115.165, 115.230], center: [-8.7950, 115.2100], weight: 1.0 },
+  { id: "bal_ubud", city: "Ubud & Gianyar", province: "Bali", regionGroup: "bali", bounds: [-8.555, -8.490, 115.245, 115.335], center: [-8.5150, 115.2750], weight: 1.3 },
+  { id: "bal_tabanan", city: "Tabanan", province: "Bali", regionGroup: "bali", bounds: [-8.555, -8.525, 115.110, 115.145], center: [-8.5410, 115.1250], weight: 0.9 },
+  { id: "bal_singaraja", city: "Singaraja", province: "Bali", regionGroup: "bali", bounds: [-8.130, -8.100, 115.070, 115.110], center: [-8.1120, 115.0882], weight: 1.1 },
+
+  // ==================== NUSA TENGGARA ====================
+  { id: "ntr_mataram", city: "Mataram", province: "Nusa Tenggara Barat", regionGroup: "nusra", bounds: [-8.610, -8.565, 116.075, 116.140], center: [-8.5833, 116.1167], weight: 1.4 },
+  { id: "ntr_praya", city: "Praya (Lombok Tengah)", province: "Nusa Tenggara Barat", regionGroup: "nusra", bounds: [-8.725, -8.690, 116.255, 116.290], center: [-8.7060, 116.2710], weight: 0.9 },
+  { id: "ntr_sumbawa", city: "Sumbawa Besar", province: "Nusa Tenggara Barat", regionGroup: "nusra", bounds: [-8.510, -8.485, 117.410, 117.440], center: [-8.4960, 117.4250], weight: 0.9 },
+  { id: "ntr_bima", city: "Kota Bima", province: "Nusa Tenggara Barat", regionGroup: "nusra", bounds: [-8.475, -8.445, 118.715, 118.745], center: [-8.4600, 118.7280], weight: 0.9 },
+  { id: "ntr_labuanbajo", city: "Labuan Bajo", province: "Nusa Tenggara Timur", regionGroup: "nusra", bounds: [-8.510, -8.475, 119.875, 119.905], center: [-8.4964, 119.8877], weight: 1.2 },
+  { id: "ntr_ende", city: "Ende (Flores)", province: "Nusa Tenggara Timur", regionGroup: "nusra", bounds: [-8.855, -8.825, 121.645, 121.675], center: [-8.8430, 121.6620], weight: 0.8 },
+  { id: "ntr_maumere", city: "Maumere (Flores)", province: "Nusa Tenggara Timur", regionGroup: "nusra", bounds: [-8.635, -8.605, 122.205, 122.235], center: [-8.6200, 122.2200], weight: 0.9 },
+  { id: "ntr_kupang", city: "Kupang", province: "Nusa Tenggara Timur", regionGroup: "nusra", bounds: [-10.195, -10.145, 123.580, 123.645], center: [-10.1720, 123.6100], weight: 1.4 },
+
+  // ==================== KALIMANTAN ====================
+  { id: "kal_pontianak", city: "Pontianak", province: "Kalimantan Barat", regionGroup: "kalimantan", bounds: [-0.065, 0.005, 109.305, 109.375], center: [-0.0263, 109.3425], weight: 1.4 },
+  { id: "kal_singkawang", city: "Singkawang", province: "Kalimantan Barat", regionGroup: "kalimantan", bounds: [0.890, 0.925, 108.965, 109.005], center: [0.9062, 108.9844], weight: 1.0 },
+  { id: "kal_palangkaraya", city: "Palangkaraya", province: "Kalimantan Tengah", regionGroup: "kalimantan", bounds: [-2.240, -2.190, 113.890, 113.945], center: [-2.2136, 113.9160], weight: 1.2 },
+  { id: "kal_banjarmasin", city: "Banjarmasin", province: "Kalimantan Selatan", regionGroup: "kalimantan", bounds: [-3.350, -3.285, 114.570, 114.625], center: [-3.3194, 114.5908], weight: 1.4 },
+  { id: "kal_banjarbaru", city: "Banjarbaru", province: "Kalimantan Selatan", regionGroup: "kalimantan", bounds: [-3.465, -3.425, 114.805, 114.855], center: [-3.4450, 114.8300], weight: 1.0 },
+  { id: "kal_balikpapan", city: "Balikpapan", province: "Kalimantan Timur", regionGroup: "kalimantan", bounds: [-1.275, -1.210, 116.825, 116.895], center: [-1.2480, 116.8580], weight: 1.4 },
+  { id: "kal_samarinda", city: "Samarinda", province: "Kalimantan Timur", regionGroup: "kalimantan", bounds: [-0.530, -0.465, 117.120, 117.185], center: [-0.5022, 117.1536], weight: 1.4 },
+  { id: "kal_tarakan", city: "Tarakan", province: "Kalimantan Utara", regionGroup: "kalimantan", bounds: [3.295, 3.330, 117.575, 117.610], center: [3.3130, 117.5910], weight: 1.1 },
+
+  // ==================== MALUKU UTARA (Included in Seluruh Indonesia) ====================
+  { id: "mal_ternate", city: "Ternate", province: "Maluku Utara", regionGroup: "sulawesi", bounds: [0.775, 0.810, 127.355, 127.390], center: [0.7900, 127.3720], weight: 0.7 },
+];
+
 export function isWithinIndonesiaBounds(lat: number, lng: number): boolean {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
   if (lat < -11.15 || lat > 6.1 || lng < 94.9 || lng > 141.05) return false;
-  // Exclude Singapore & Johor tip
+  // Exclude Singapore & Johor
   if (lat >= 1.21 && lat <= 1.52 && lng >= 103.55 && lng <= 104.12) return false;
-  // Exclude Peninsular Malaysia west of Natuna/Bintan
+  // Exclude Peninsular Malaysia
   if (lat > 1.35 && lng >= 99.6 && lng <= 104.5) return false;
-  // Exclude Sarawak / Brunei / Sabah northern Borneo above Indonesia border
+  // Exclude Sarawak / Brunei / Sabah
   if (lat > 4.4 && lng >= 109.5 && lng <= 119.5) return false;
   if (lat > 1.6 && lat <= 4.4 && lng >= 109.5 && lng <= 115.2) return false;
-  // Exclude Timor-Leste main body
+  // Exclude Timor-Leste
   if (lat >= -9.55 && lat <= -8.1 && lng >= 124.95 && lng <= 127.35) return false;
   return true;
 }
 
-/**
- * Haversine geodesic distance between two WGS84 coordinates in kilometers.
- */
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371.0088;
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -123,9 +288,6 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/**
- * Compass bearing (0..360° clockwise from True North) from point 1 to point 2.
- */
 export function calculateBearing(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const toDeg = (r: number) => (r * 180) / Math.PI;
@@ -138,14 +300,17 @@ export function calculateBearing(lat1: number, lng1: number, lat2: number, lng2:
 }
 
 /**
- * Official GeoGuessr-calibrated exponential scoring for the Indonesian archipelago.
- * Archipelago diagonal ~5,350 km => scale factor = diagonal / 10 = 535 km.
- * Within 150 meters => Perfect 5,000 points.
+ * Tight, map-calibrated exponential GeoGuessr scoring.
+ * Far guesses receive appropriately low points; close guesses are richly rewarded.
+ * For Manado (scale=2.6km), 250m = ~4,540 pts, 1km = ~3,400 pts, 5km = ~730 pts.
+ * For Indonesia (scale=245km), 25km = ~4,515 pts, 150km = ~2,710 pts, 600km = ~432 pts, 1,200km = ~37 pts.
  */
-export function calculateIndonesiaScore(distanceKm: number): number {
+export function calculateRegionScore(distanceKm: number, mapId: MapRegionId = "indonesia"): number {
   if (!Number.isFinite(distanceKm) || distanceKm < 0) return 0;
-  if (distanceKm <= 0.15) return 5000;
-  const raw = 5000 * Math.exp(-distanceKm / 535);
+  const def = MAP_DEFINITIONS[mapId] || MAP_DEFINITIONS.indonesia;
+  if (distanceKm <= def.perfectRadiusKm) return 5000;
+  const raw = 5000 * Math.exp(-distanceKm / def.scoreScaleKm);
+  if (raw < 15) return 0;
   return Math.max(0, Math.min(5000, Math.round(raw)));
 }
 
@@ -154,23 +319,25 @@ export interface AccuracyGrade {
   tier: "perfect" | "great" | "good" | "fair" | "far";
 }
 
-export function getAccuracyGrade(distanceKm: number, score: number): AccuracyGrade {
-  if (distanceKm <= 0.15 || score >= 4995) {
-    return { label: "Tepat Sasaran!", tier: "perfect" };
+export function getAccuracyGrade(
+  distanceKm: number,
+  score: number,
+  mapId: MapRegionId = "indonesia"
+): AccuracyGrade {
+  const def = MAP_DEFINITIONS[mapId] || MAP_DEFINITIONS.indonesia;
+  if (distanceKm <= def.perfectRadiusKm || score >= 4995) {
+    return { label: "Sempurna 5K!", tier: "perfect" };
   }
-  if (score >= 4600) {
-    return { label: "Luar Biasa Akurat", tier: "great" };
+  if (score >= 4400) {
+    return { label: "Sangat Akurat", tier: "great" };
   }
-  if (score >= 3800) {
-    return { label: "Sangat Dekat", tier: "great" };
+  if (score >= 3200) {
+    return { label: "Cukup Dekat", tier: "good" };
   }
-  if (score >= 2600) {
-    return { label: "Cukup Tepat", tier: "good" };
+  if (score >= 1500) {
+    return { label: "Lumayan", tier: "fair" };
   }
-  if (score >= 1200) {
-    return { label: "Masih Terpaut", tier: "fair" };
-  }
-  return { label: "Seberang Nusantara", tier: "far" };
+  return { label: "Terlalu Jauh", tier: "far" };
 }
 
 export function formatDistanceId(distanceKm: number): string {
@@ -184,14 +351,4 @@ export function formatDistanceId(distanceKm: number): string {
     return `${distanceKm.toFixed(1).replace(".", ",")} km`;
   }
   return `${Math.round(distanceKm).toLocaleString("id-ID")} km`;
-}
-
-export function latLngToTile(lat: number, lng: number, zoom: number): { x: number; y: number; z: number } {
-  const n = Math.pow(2, zoom);
-  const x = Math.floor(n * ((lng + 180) / 360));
-  const latRad = (lat * Math.PI) / 180;
-  const y = Math.floor(
-    (n * (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI)) / 2
-  );
-  return { x, y, z: zoom };
 }

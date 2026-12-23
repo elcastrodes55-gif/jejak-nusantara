@@ -1,41 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { discoverRandomIndonesiaRound } from "@/lib/kartaview";
-import { IslandRegionFilter } from "@/lib/regions";
+import { discoverRandomGsvRound } from "@/lib/streetview";
+import { MAP_DEFINITIONS, MapRegionId } from "@/lib/regions";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
-
-const VALID_REGIONS = new Set<IslandRegionFilter>([
-  "all",
-  "sumatera",
-  "jawa",
-  "bali",
-  "nusra",
-  "kalimantan",
-  "sulawesi",
-]);
+export const maxDuration = 15;
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const rawRegion = String(body?.region || "all") as IslandRegionFilter;
-    const region: IslandRegionFilter = VALID_REGIONS.has(rawRegion) ? rawRegion : "all";
+    const rawMap = String(body?.mapId || "indonesia") as MapRegionId;
+    const mapId: MapRegionId = rawMap in MAP_DEFINITIONS ? rawMap : "indonesia";
 
-    const excludePhotoIds = Array.isArray(body?.excludePhotoIds)
-      ? body.excludePhotoIds.slice(-60).map(String)
+    const excludePanoIds = Array.isArray(body?.excludePanoIds)
+      ? body.excludePanoIds.slice(-80).map(String)
       : [];
-    const excludeSequenceIds = Array.isArray(body?.excludeSequenceIds)
-      ? body.excludeSequenceIds.slice(-40).map(String)
-      : [];
-    const excludeProvinceHashes = Array.isArray(body?.excludeProvinceHashes)
-      ? body.excludeProvinceHashes.slice(-15).map(String)
+    const excludeZoneHashes = Array.isArray(body?.excludeZoneHashes)
+      ? body.excludeZoneHashes.slice(-20).map(String)
       : [];
 
-    const round = await discoverRandomIndonesiaRound({
-      region,
-      excludePhotoIds,
-      excludeSequenceIds,
-      excludeProvinceHashes,
+    const round = await discoverRandomGsvRound({
+      mapId,
+      excludePanoIds,
+      excludeZoneHashes,
     });
 
     return NextResponse.json(round, {
@@ -43,7 +29,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Gagal menemukan lokasi baru di Nusantara.";
+      err instanceof Error ? err.message : "Gagal menemukan lokasi jalanan baru.";
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }

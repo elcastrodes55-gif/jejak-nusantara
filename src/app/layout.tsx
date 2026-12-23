@@ -21,9 +21,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Jejak Nusantara — Gim Eksplorasi 360° Tebak Lokasi Indonesia",
+  title: "Jejak Nusantara — Tebak Lokasi 360° Indonesia",
   description:
-    "Uji insting geografismu menebak sudut jalanan 360° asli dan acak di seluruh Indonesia — dari Sabang sampai timur Nusantara, lengkap dengan peta detail interaktif.",
+    "Jelajahi jalanan 360° asli Indonesia menggunakan Google Street View dan Google Maps — Seluruh Indonesia, Sulawesi, hingga peta Khusus Manado.",
 };
 
 export const viewport: Viewport = {
@@ -31,7 +31,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#0B120F",
+  themeColor: "#0D1015",
 };
 
 export default function RootLayout({
@@ -44,7 +44,7 @@ export default function RootLayout({
       lang="id"
       className={`${plusJakarta.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="antialiased selection:bg-[#E5A93B]/30 selection:text-[#F5F2EB]">
+      <body className="antialiased selection:bg-[#E5483B]/30 selection:text-white">
         {children}
       </body>
     </html>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SealedRoundPayload, unsealPayload } from "@/lib/cryptoToken";
 import {
-  calculateIndonesiaScore,
+  calculateRegionScore,
   formatDistanceId,
   getAccuracyGrade,
   haversineKm,
@@ -32,13 +32,14 @@ export async function POST(req: NextRequest) {
       ? haversineKm(actual.lat, actual.lng, guessLat!, guessLng!)
       : null;
 
-    const score = distanceKm !== null ? calculateIndonesiaScore(distanceKm) : 0;
+    const mapId = actual.mapId || "indonesia";
+    const score = distanceKm !== null ? calculateRegionScore(distanceKm, mapId) : 0;
     const grade =
       distanceKm !== null
-        ? getAccuracyGrade(distanceKm, score)
+        ? getAccuracyGrade(distanceKm, score, mapId)
         : { label: timedOut ? "Waktu Habis" : "Tidak Menebak", tier: "far" as const };
 
-    const addressParts = [actual.district, actual.city, actual.province].filter(
+    const addressParts = [actual.street, actual.city, actual.province].filter(
       (part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx
     );
 
@@ -46,12 +47,11 @@ export async function POST(req: NextRequest) {
       actual: {
         lat: actual.lat,
         lng: actual.lng,
-        province: actual.province,
+        street: actual.street,
         city: actual.city,
-        district: actual.district,
+        province: actual.province,
         addressLabel: addressParts.join(", "),
-        islandGroup: actual.islandGroup,
-        shotYear: actual.shotDate ? actual.shotDate.slice(0, 4) : "",
+        shotYear: actual.shotYear || "",
       },
       guess: hasGuess ? { lat: guessLat, lng: guessLng } : null,
       distanceKm,

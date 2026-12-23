@@ -3,51 +3,50 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Compass,
   Play,
-  Timer,
-  Lock,
-  Globe2,
   Plus,
   Minus,
   Flag,
   RotateCcw,
-  Home,
   ArrowRight,
-  Trophy,
   Share2,
   Check,
   MapPin,
-  Keyboard,
   X,
   ExternalLink,
   RefreshCw,
-  Footprints,
-  Sparkles,
+  Pause,
+  ChevronRight,
+  Flame,
+  Volume2,
+  Music2,
+  Map as MapIcon,
+  Sliders,
+  Compass,
 } from "lucide-react";
 import PanoramaViewer, { PanoramaViewerHandle } from "./PanoramaViewer";
 import IndonesiaGuessMap, { GuessCoord } from "./IndonesiaGuessMap";
-import ResultRevealMap, { RevealEntry } from "./ResultRevealMap";
+import ResultRevealMap from "./ResultRevealMap";
 import CompassBar from "./CompassBar";
-import NusantaraBackdrop from "./NusantaraBackdrop";
+import MenuScenicBackdrop from "./MenuScenicBackdrop";
 import AudioControls from "./AudioControls";
 import AnimatedNumber from "./AnimatedNumber";
-import { audioEngine } from "@/lib/audio";
-import { IslandRegionFilter, REGION_LABELS } from "@/lib/regions";
-import type { DiscoveredRound, RoadNeighbor, StepResult } from "@/lib/kartaview";
+import { audioEngine, AudioSettings } from "@/lib/audio";
+import { MAP_DEFINITIONS, MAP_ORDER, MapRegionId } from "@/lib/regions";
+import type { DiscoveredRound, GsvPanoramaView, PanoZoomSize, RoadLink } from "@/lib/streetview";
 
 type GamePhase = "lobby" | "loading" | "playing" | "reveal" | "summary";
 type GameMode = "classic" | "blitz" | "nmpz";
+type LobbyDrawer = "none" | "maps" | "mode" | "settings";
 
 interface RoundGuessResponse {
   actual: {
     lat: number;
     lng: number;
-    province: string;
+    street: string;
     city: string;
-    district: string;
+    province: string;
     addressLabel: string;
-    islandGroup: string;
     shotYear: string;
   };
   guess: { lat: number; lng: number } | null;
@@ -72,75 +71,41 @@ interface PlayerStats {
 
 const TOTAL_ROUNDS = 5;
 const BLITZ_SECONDS = 90;
-const STATS_STORAGE_KEY = "jejak_nusantara_stats_v1";
-const SEEN_PHOTOS_KEY = "jejak_nusantara_seen_photos_v1";
+const STATS_STORAGE_KEY = "jejak_nusantara_stats_v2";
+const SEEN_PANOS_KEY = "jejak_nusantara_seen_panos_v2";
 
-const LOADING_MESSAGES = [
-  "Menyusuri jalanan acak Nusantara...",
-  "Memindai panorama 360° aktif di Indonesia...",
-  "Menyiapkan sudut kamera jalanan...",
-  "Menyelaraskan kompas & koordinat Nusantara...",
-];
-
-const MODE_OPTIONS: Array<{
+const MODE_LIST: Array<{
   id: GameMode;
-  title: string;
-  meta: string;
-  description: string;
-  icon: typeof Compass;
+  name: string;
+  short: string;
+  summary: string;
 }> = [
   {
     id: "classic",
-    title: "Eksplorasi",
-    meta: "5 Ronde · Bebas Waktu",
-    description: "Jelajahi jalanan 360°, melangkah menyusuri gang & jalan raya tanpa terburu-buru.",
-    icon: Compass,
+    name: "Klasik",
+    short: "5 Ronde · Bebas Waktu",
+    summary: "Mode standar GeoGuessr — jelajahi jalan 360°, geser, zoom, dan tebak kapan saja.",
   },
   {
     id: "blitz",
-    title: "Tantangan Cepat",
-    meta: "5 Ronde · 90 Detik",
-    description: "Baca petunjuk rambu, warung, dan bentang alam secepat mungkin sebelum waktu habis.",
-    icon: Timer,
+    name: "Cepat",
+    short: "5 Ronde · 90 Detik",
+    summary: "Pacu instingmu menebak lokasi sebelum hitungan mundur 90 detik berakhir.",
   },
   {
     id: "nmpz",
-    title: "Mode NMPZ",
-    meta: "5 Ronde · Kamera Terkunci",
-    description: "Tanpa bergerak, tanpa geser, tanpa zoom. Ujian murni bagi penjelajah veteran.",
-    icon: Lock,
+    name: "NMPZ",
+    short: "5 Ronde · Kamera Terkunci",
+    summary: "No Move, Pan, or Zoom — satu sudut kamera diam, tantangan murni untuk veteran.",
   },
 ];
 
-function getExplorerRank(totalScore: number): { title: string; note: string } {
-  if (totalScore >= 23000) {
-    return {
-      title: "Mahaguru Nusantara",
-      note: "Insting geografismu nyaris setajam peta satelit!",
-    };
-  }
-  if (totalScore >= 19000) {
-    return {
-      title: "Navigator Andal",
-      note: "Menguasai karakter wilayah dari Sumatera sampai Sulawesi.",
-    };
-  }
-  if (totalScore >= 14000) {
-    return {
-      title: "Penjelajah Pulau",
-      note: "Peka terhadap lanskap, rambu, dan suasana khas tiap daerah.",
-    };
-  }
-  if (totalScore >= 8500) {
-    return {
-      title: "Perantau Tangguh",
-      note: "Langkah yang solid! Sedikit lagi hafal sudut-sudut Nusantara.",
-    };
-  }
-  return {
-    title: "Pengembara Pemula",
-    note: "Indonesia sangat luas — terus jelajahi dan temukan petunjuk barunya!",
-  };
+function getRankTitle(totalScore: number): string {
+  if (totalScore >= 23000) return "Mahaguru Nusantara";
+  if (totalScore >= 19000) return "Navigator Andal";
+  if (totalScore >= 14000) return "Penjelajah Pulau";
+  if (totalScore >= 8500) return "Perantau Tangguh";
+  return "Pengembara Baru";
 }
 
 function formatTimer(sec: number): string {
@@ -153,40 +118,46 @@ function formatTimer(sec: number): string {
 export default function GameShell() {
   const [phase, setPhase] = useState<GamePhase>("lobby");
   const [mode, setMode] = useState<GameMode>("classic");
-  const [region, setRegion] = useState<IslandRegionFilter>("all");
+  const [mapId, setMapId] = useState<MapRegionId>("indonesia");
+  const [drawer, setDrawer] = useState<LobbyDrawer>("none");
 
   // Active expedition state
   const [roundNumber, setRoundNumber] = useState(1);
   const [totalScore, setTotalScore] = useState(0);
+  const [hotStreak, setHotStreak] = useState(0);
   const [completedRounds, setCompletedRounds] = useState<CompletedRound[]>([]);
   const [currentRound, setCurrentRound] = useState<DiscoveredRound | null>(null);
-  const [activePanoUrl, setActivePanoUrl] = useState("");
-  const [activePreviewUrl, setActivePreviewUrl] = useState("");
+
+  // Active Street View panorama state
+  const [activePanoId, setActivePanoId] = useState("");
   const [activeHeading, setActiveHeading] = useState(0);
-  const [activeNeighbors, setActiveNeighbors] = useState<RoadNeighbor[]>([]);
+  const [activeTileSize, setActiveTileSize] = useState(512);
+  const [activeZoomSizes, setActiveZoomSizes] = useState<PanoZoomSize[]>([]);
+  const [activeLinks, setActiveLinks] = useState<RoadLink[]>([]);
+  const [preserveCompass, setPreserveCompass] = useState(false);
   const [stepCount, setStepCount] = useState(0);
   const [isStepping, setIsStepping] = useState(false);
 
-  // Camera HUD state
+  // Live HUD state
   const [compassDeg, setCompassDeg] = useState(0);
-  const [cameraFov, setCameraFov] = useState(76);
-
-  // Guess & Reveal state
   const [guess, setGuess] = useState<GuessCoord | null>(null);
   const [submittingGuess, setSubmittingGuess] = useState(false);
   const [latestReveal, setLatestReveal] = useState<CompletedRound | null>(null);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
-
-  // Timer & UI helper state
   const [secondsLeft, setSecondsLeft] = useState(BLITZ_SECONDS);
-  const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [showShortcuts, setShowShortcuts] = useState(false);
-  const [confirmExit, setConfirmExit] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
 
-  // Persistent personal stats & no-repeat memory
+  // Audio settings synced cleanly for settings & pause panels
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>({
+    bgmEnabled: true,
+    sfxEnabled: true,
+    bgmVolume: 0.45,
+    sfxVolume: 0.65,
+  });
+
   const [stats, setStats] = useState<PlayerStats>({
     bestScore: 0,
     gamesPlayed: 0,
@@ -194,14 +165,16 @@ export default function GameShell() {
   });
 
   const viewerRef = useRef<PanoramaViewerHandle | null>(null);
-  const seenPhotosRef = useRef<string[]>([]);
-  const seenSequencesRef = useRef<string[]>([]);
-  const sessionProvincesRef = useRef<string[]>([]);
+  const seenPanosRef = useRef<string[]>([]);
+  const sessionZonesRef = useRef<string[]>([]);
   const requestIdRef = useRef(0);
   const submittingRef = useRef(false);
 
-  // Load saved stats & session seen photos
+  const activeMapDef = MAP_DEFINITIONS[mapId];
+  const activeModeDef = MODE_LIST.find((m) => m.id === mode) || MODE_LIST[0];
+
   useEffect(() => {
+    setAudioSettings(audioEngine.getSettings());
     try {
       const rawStats = localStorage.getItem(STATS_STORAGE_KEY);
       if (rawStats) {
@@ -212,27 +185,22 @@ export default function GameShell() {
           closestKm: typeof parsed.closestKm === "number" ? parsed.closestKm : null,
         });
       }
-      const rawSeen = sessionStorage.getItem(SEEN_PHOTOS_KEY);
+      const rawSeen = sessionStorage.getItem(SEEN_PANOS_KEY);
       if (rawSeen) {
-        const parsedSeen = JSON.parse(rawSeen) as { photos?: string[]; seqs?: string[] };
-        if (Array.isArray(parsedSeen.photos)) seenPhotosRef.current = parsedSeen.photos.slice(-80);
-        if (Array.isArray(parsedSeen.seqs)) seenSequencesRef.current = parsedSeen.seqs.slice(-40);
+        const parsed = JSON.parse(rawSeen) as string[];
+        if (Array.isArray(parsed)) seenPanosRef.current = parsed.slice(-80);
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, []);
 
-  // Rotate loading flavor message while discovering a fresh random spot
-  useEffect(() => {
-    if (phase !== "loading") return;
-    const id = window.setInterval(() => {
-      setLoadingMsgIdx((i) => (i + 1) % LOADING_MESSAGES.length);
-    }, 1500);
-    return () => window.clearInterval(id);
-  }, [phase]);
+  const updateAudio = (partial: Partial<AudioSettings>) => {
+    audioEngine.unlock();
+    const next = audioEngine.updateSettings(partial);
+    setAudioSettings(next);
+  };
 
-  // Safe JSON response helper so proxy/network plain-text errors never surface raw parser traces
   const parseJsonSafe = async <T,>(res: Response): Promise<T | null> => {
     const ct = res.headers.get("content-type") || "";
     if (!ct.includes("application/json")) return null;
@@ -243,9 +211,8 @@ export default function GameShell() {
     }
   };
 
-  // Fetch a brand-new dynamic Indonesia 360° round from server
   const fetchFreshRound = useCallback(
-    async (targetRoundNum: number, selectedRegion: IslandRegionFilter) => {
+    async (targetRoundNum: number, selectedMap: MapRegionId) => {
       const reqId = ++requestIdRef.current;
       setPhase("loading");
       setLoadError(null);
@@ -254,19 +221,19 @@ export default function GameShell() {
       setStepCount(0);
       setIsStepping(false);
       setSubmittingGuess(false);
+      setPreserveCompass(false);
       submittingRef.current = false;
       setSecondsLeft(BLITZ_SECONDS);
-      setConfirmExit(false);
+      setPaused(false);
 
       try {
         const res = await fetch("/api/round", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            region: selectedRegion,
-            excludePhotoIds: seenPhotosRef.current.slice(-60),
-            excludeSequenceIds: seenSequencesRef.current.slice(-35),
-            excludeProvinceHashes: sessionProvincesRef.current,
+            mapId: selectedMap,
+            excludePanoIds: seenPanosRef.current.slice(-70),
+            excludeZoneHashes: sessionZonesRef.current,
           }),
         });
 
@@ -275,37 +242,28 @@ export default function GameShell() {
 
         if (!res.ok || !data?.roundToken) {
           throw new Error(
-            data?.error ||
-              `Server tidak merespons dengan benar (HTTP ${res.status}). Silakan coba lagi.`
+            data?.error || `Gagal memuat lokasi (HTTP ${res.status}). Silakan coba lagi.`
           );
         }
 
         const roundData = data as DiscoveredRound;
-
-        // Persist seen IDs so future rounds & games stay completely fresh
-        seenPhotosRef.current = [...seenPhotosRef.current.slice(-79), roundData.photoId];
-        seenSequencesRef.current = [...seenSequencesRef.current.slice(-39), roundData.sequenceId];
-        if (roundData.provinceHash) {
-          sessionProvincesRef.current = [...sessionProvincesRef.current, roundData.provinceHash];
+        seenPanosRef.current = [...seenPanosRef.current.slice(-79), roundData.panoId];
+        if (roundData.zoneHash) {
+          sessionZonesRef.current = [...sessionZonesRef.current, roundData.zoneHash];
         }
         try {
-          sessionStorage.setItem(
-            SEEN_PHOTOS_KEY,
-            JSON.stringify({
-              photos: seenPhotosRef.current,
-              seqs: seenSequencesRef.current,
-            })
-          );
+          sessionStorage.setItem(SEEN_PANOS_KEY, JSON.stringify(seenPanosRef.current));
         } catch {
           // ignore
         }
 
         setRoundNumber(targetRoundNum);
         setCurrentRound(roundData);
-        setActivePanoUrl(roundData.panoUrl);
-        setActivePreviewUrl(roundData.previewUrl);
+        setActivePanoId(roundData.panoId);
         setActiveHeading(roundData.heading);
-        setActiveNeighbors(roundData.neighbors);
+        setActiveTileSize(roundData.tileSize);
+        setActiveZoomSizes(roundData.zoomSizes);
+        setActiveLinks(roundData.links);
         setCompassDeg(roundData.heading);
         setPhase("playing");
       } catch (err) {
@@ -313,27 +271,31 @@ export default function GameShell() {
         setLoadError(
           err instanceof Error
             ? err.message
-            : "Koneksi terputus saat mencari lokasi baru Nusantara."
+            : "Koneksi terputus saat menyiapkan lokasi jalanan."
         );
       }
     },
     []
   );
 
-  // Start a new 5-round expedition
-  const startExpedition = useCallback(() => {
-    audioEngine.unlock();
-    audioEngine.playClick();
-    setTotalScore(0);
-    setCompletedRounds([]);
-    setLatestReveal(null);
-    setIsNewBest(false);
-    setCopiedShare(false);
-    sessionProvincesRef.current = [];
-    fetchFreshRound(1, region);
-  }, [fetchFreshRound, region]);
+  const startExpedition = useCallback(
+    (overrideMap?: MapRegionId) => {
+      const targetMap = overrideMap || mapId;
+      audioEngine.unlock();
+      audioEngine.playClick();
+      setDrawer("none");
+      setTotalScore(0);
+      setHotStreak(0);
+      setCompletedRounds([]);
+      setLatestReveal(null);
+      setIsNewBest(false);
+      setCopiedShare(false);
+      sessionZonesRef.current = [];
+      fetchFreshRound(1, targetMap);
+    },
+    [fetchFreshRound, mapId]
+  );
 
-  // Step along road to adjacent 360° panorama
   const handleStep = useCallback(
     async (stepToken: string, resetToStart = false) => {
       if (isStepping || mode === "nmpz") return;
@@ -346,16 +308,18 @@ export default function GameShell() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ stepToken }),
         });
-        if (!res.ok) throw new Error("step_failed");
-        const stepData = await parseJsonSafe<StepResult>(res);
-        if (!stepData?.panoUrl) throw new Error("step_invalid");
-        setActivePanoUrl(stepData.panoUrl);
-        setActivePreviewUrl(stepData.previewUrl);
+        const stepData = await parseJsonSafe<GsvPanoramaView>(res);
+        if (!res.ok || !stepData?.panoId) throw new Error("step_failed");
+
+        setPreserveCompass(!resetToStart);
+        setActivePanoId(stepData.panoId);
         setActiveHeading(stepData.heading);
-        setActiveNeighbors(stepData.neighbors);
+        setActiveTileSize(stepData.tileSize);
+        setActiveZoomSizes(stepData.zoomSizes);
+        setActiveLinks(stepData.links);
         setStepCount((c) => (resetToStart ? 0 : c + 1));
       } catch {
-        // Keep current panorama intact on transient error
+        // stay cleanly on current panorama
       } finally {
         setIsStepping(false);
       }
@@ -366,10 +330,8 @@ export default function GameShell() {
   const handleReturnToStart = useCallback(() => {
     if (!currentRound || stepCount === 0 || isStepping) return;
     handleStep(currentRound.startStepToken, true);
-    viewerRef.current?.resetView();
   }, [currentRound, stepCount, isStepping, handleStep]);
 
-  // Submit guess & reveal real Indonesian location
   const submitGuess = useCallback(
     async (timedOut = false) => {
       if (!currentRound || submittingRef.current) return;
@@ -378,6 +340,7 @@ export default function GameShell() {
       submittingRef.current = true;
       setSubmittingGuess(true);
       setMobileMapOpen(false);
+      setPaused(false);
       audioEngine.playGuessLock();
 
       try {
@@ -402,6 +365,7 @@ export default function GameShell() {
         setLatestReveal(completed);
         setCompletedRounds((prev) => [...prev, completed]);
         setTotalScore((prev) => prev + result.score);
+        setHotStreak((prev) => (result.score >= 4000 ? prev + 1 : 0));
         setPhase("reveal");
         audioEngine.playReveal(result.grade.tier);
       } catch {
@@ -412,9 +376,9 @@ export default function GameShell() {
     [currentRound, guess, roundNumber]
   );
 
-  // Blitz countdown timer
+  // Blitz timer (pauses cleanly when Pause overlay is open)
   useEffect(() => {
-    if (phase !== "playing" || mode !== "blitz") return;
+    if (phase !== "playing" || mode !== "blitz" || paused) return;
     if (secondsLeft <= 0) {
       submitGuess(true);
       return;
@@ -427,30 +391,27 @@ export default function GameShell() {
       }
     }, 1000);
     return () => window.clearTimeout(id);
-  }, [phase, mode, secondsLeft, submitGuess]);
+  }, [phase, mode, secondsLeft, paused, submitGuess]);
 
-  // Proceed from Round Reveal -> Next Round or Expedition Summary
   const handleContinueAfterReveal = useCallback(() => {
     audioEngine.playClick();
     if (roundNumber >= TOTAL_ROUNDS) {
-      // Save personal best & expedition stats
       const finalScore = completedRounds.reduce((acc, r) => acc + r.score, 0);
       const validDists = completedRounds
         .map((r) => r.distanceKm)
         .filter((d): d is number => typeof d === "number");
-      const minRoundDist = validDists.length > 0 ? Math.min(...validDists) : null;
+      const minDist = validDists.length > 0 ? Math.min(...validDists) : null;
 
       setStats((prev) => {
-        const beatBest = finalScore > prev.bestScore;
-        setIsNewBest(beatBest);
+        setIsNewBest(finalScore > prev.bestScore);
         const updated: PlayerStats = {
           bestScore: Math.max(prev.bestScore, finalScore),
           gamesPlayed: prev.gamesPlayed + 1,
           closestKm:
-            minRoundDist !== null
+            minDist !== null
               ? prev.closestKm !== null
-                ? Math.min(prev.closestKm, minRoundDist)
-                : minRoundDist
+                ? Math.min(prev.closestKm, minDist)
+                : minDist
               : prev.closestKm,
         };
         try {
@@ -464,49 +425,59 @@ export default function GameShell() {
       setPhase("summary");
       audioEngine.playSummaryFanfare(finalScore);
     } else {
-      fetchFreshRound(roundNumber + 1, region);
+      fetchFreshRound(roundNumber + 1, mapId);
     }
-  }, [roundNumber, completedRounds, fetchFreshRound, region]);
+  }, [roundNumber, completedRounds, fetchFreshRound, mapId]);
 
-  // Return safely to Lobby
   const goToLobby = useCallback(() => {
     requestIdRef.current += 1;
     audioEngine.playClick();
+    setPaused(false);
+    setDrawer("none");
     setPhase("lobby");
-    setConfirmExit(false);
-    setShowShortcuts(false);
   }, []);
 
-  // Copy crisp Indonesian scorecard
   const handleShareScore = useCallback(async () => {
     audioEngine.playClick();
-    const modeLabel = MODE_OPTIONS.find((m) => m.id === mode)?.title || "Eksplorasi";
     const lines = [
-      `Jejak Nusantara — ${modeLabel} (${REGION_LABELS[region].title})`,
+      `Jejak Nusantara — ${activeMapDef.name} (${activeModeDef.name})`,
       `Total Skor: ${totalScore.toLocaleString("id-ID")} / 25.000`,
       "",
       ...completedRounds.map(
         (r) =>
-          `R${r.roundNumber}: ${r.actual.city || r.actual.province} (${r.distanceLabel}) — ${r.score.toLocaleString("id-ID")} poin`
+          `R${r.roundNumber}: ${r.actual.city || r.actual.province} (${r.distanceLabel}) — ${r.score.toLocaleString("id-ID")}`
       ),
       "",
-      `Mainkan: ${typeof window !== "undefined" ? window.location.origin : ""}`,
+      typeof window !== "undefined" ? window.location.origin : "",
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopiedShare(true);
-      window.setTimeout(() => setCopiedShare(false), 2400);
+      window.setTimeout(() => setCopiedShare(false), 2200);
     } catch {
-      // fallback ignored
+      // ignore
     }
-  }, [mode, region, totalScore, completedRounds]);
+  }, [activeMapDef.name, activeModeDef.name, totalScore, completedRounds]);
 
-  // Keyboard shortcuts for snappy GeoGuessr desktop feel
+  // Steam-desktop keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
-      if (phase === "playing") {
+      if (e.key === "Escape") {
+        if (phase === "playing") {
+          audioEngine.playClick();
+          setPaused((p) => !p);
+          return;
+        }
+        if (phase === "lobby" && drawer !== "none") {
+          audioEngine.playClick();
+          setDrawer("none");
+          return;
+        }
+      }
+
+      if (phase === "playing" && !paused) {
         if (e.code === "Space") {
           if (guess && !submittingRef.current) {
             e.preventDefault();
@@ -535,500 +506,592 @@ export default function GameShell() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, guess, mode, submitGuess, handleReturnToStart, handleContinueAfterReveal]);
-
-  const zoomMultiplier = (76 / Math.max(24, cameraFov)).toFixed(1);
+  }, [phase, drawer, paused, guess, mode, submitGuess, handleReturnToStart, handleContinueAfterReveal]);
 
   return (
-    <main className="relative min-h-[100dvh] w-full overflow-hidden bg-[#0B120F] text-[#F5F2EB]">
+    <main className="relative min-h-[100dvh] w-full overflow-hidden bg-[#0D1015] text-[#F4F5F7]">
       <AnimatePresence mode="wait">
-        {/* ==================== 1. LOBBY / TITLE SCREEN ==================== */}
+        {/* ==================== 1. STEAM-STYLE MAIN MENU ==================== */}
         {phase === "lobby" && (
           <motion.section
             key="lobby"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: 0.28 }}
             className="relative flex min-h-[100dvh] w-full flex-col justify-between"
           >
-            <NusantaraBackdrop />
+            {/* Full-bleed living Indonesian 360° street vista */}
+            <MenuScenicBackdrop />
 
-            {/* Top Header */}
-            <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-5 sm:px-8 sm:pt-7">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#14211B] shadow-[0_6px_20px_rgba(0,0,0,0.45)] border-2 border-[#E5A93B]/45">
-                  <Compass className="h-5 w-5 text-[#E5A93B]" />
-                </div>
-                <div>
-                  <span className="font-display text-sm font-bold tracking-[0.16em] text-[#F5F2EB] uppercase">
-                    Jejak Nusantara
-                  </span>
-                  <p className="font-mono text-[10px] tracking-wider text-[#8CA195]">
-                    ATLAS JALANAN 360° INDONESIA
-                  </p>
-                </div>
-              </div>
-
+            {/* Top-right quiet quick audio icon */}
+            <div className="relative z-20 flex items-center justify-end p-5 sm:p-8">
               <AudioControls />
-            </header>
+            </div>
 
-            {/* Main Editorial Hero + Controls */}
-            <div className="relative z-10 mx-auto my-auto grid w-full max-w-6xl grid-cols-1 items-center gap-8 px-5 py-8 sm:px-8 lg:grid-cols-12 lg:gap-12">
-              {/* Left Hero Copy & Mode Selection */}
-              <div className="lg:col-span-7 space-y-6">
-                <motion.div
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4 }}
-                  className="space-y-3"
-                >
-                  <div className="inline-flex items-center gap-2 rounded-lg bg-[#16241D] px-3 py-1.5 text-xs font-semibold text-[#E5A93B] shadow-sm">
-                    <Globe2 className="h-3.5 w-3.5" />
-                    <span>Lokasi 360° Acak &amp; Selalu Baru di Seluruh Indonesia</span>
-                  </div>
-
-                  <h1 className="font-display text-4xl font-bold leading-[1.06] tracking-tight text-[#F5F2EB] sm:text-5xl lg:text-6xl">
-                    Tebak di Sudut{" "}
-                    <span className="text-[#E5A93B]">Indonesia</span> Mana Kamu Berada.
-                  </h1>
-
-                  <p className="max-w-xl text-sm leading-relaxed text-[#A9BAB0] sm:text-base">
-                    Diterjunkan langsung ke jalanan asli 360° secara acak — dari lorong kampung di
-                    Jawa, pesisir Bali, hingga jalan protokol Sumatera, Kalimantan, dan Sulawesi.
-                    Amati rambu, warung, dan lanskap, lalu tancapkan pinmu di peta Indonesia.
-                  </p>
-                </motion.div>
-
-                {/* Mode Cards */}
-                <div className="space-y-2.5">
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7D9487]">
-                    Pilih Mode Ekspedisi
-                  </p>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {MODE_OPTIONS.map((item) => {
-                      const Icon = item.icon;
-                      const active = mode === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            audioEngine.unlock();
-                            audioEngine.playClick();
-                            setMode(item.id);
-                          }}
-                          className={`group flex flex-col items-start rounded-2xl p-4 text-left transition-all duration-150 cursor-pointer ${
-                            active
-                              ? "bg-[#1A2B23] shadow-[0_10px_28px_rgba(0,0,0,0.45)] border-2 border-[#E5A93B]"
-                              : "bg-[#111B16]/90 shadow-[0_4px_14px_rgba(0,0,0,0.3)] border-2 border-transparent hover:bg-[#16231C]"
-                          }`}
-                        >
-                          <div className="mb-2.5 flex w-full items-center justify-between">
-                            <div
-                              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-                                active
-                                  ? "bg-[#E5A93B] text-[#0E1512]"
-                                  : "bg-[#1D2D25] text-[#C8D4CD] group-hover:text-[#F5F2EB]"
-                              }`}
-                            >
-                              <Icon className="h-4 w-4" strokeWidth={2.2} />
-                            </div>
-                            {active && (
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#E5A93B]" />
-                            )}
-                          </div>
-                          <span className="font-display text-base font-bold text-[#F5F2EB]">
-                            {item.title}
-                          </span>
-                          <span className="mt-0.5 font-mono text-[11px] font-medium text-[#E5A93B]">
-                            {item.meta}
-                          </span>
-                          <p className="mt-2 text-xs leading-relaxed text-[#9BB0A4]">
-                            {item.description}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Control Deck: Region Focus + Launch CTA + Personal Record */}
+            {/* Left-aligned clean Steam Game Main Menu */}
+            <div className="relative z-20 my-auto w-full max-w-6xl px-6 sm:px-14 lg:px-20 py-6">
               <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.08 }}
-                className="lg:col-span-5"
+                initial={{ opacity: 0, x: -18 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className="max-w-md space-y-8"
               >
-                <div className="rounded-3xl bg-[#111B16]/95 p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.55)] border-2 border-[#21332A] space-y-5">
-                  {/* Region Filter */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#8CA195]">
-                        Cakupan Wilayah
-                      </span>
-                      <span className="font-mono text-[11px] text-[#E5A93B]">
-                        {REGION_LABELS[region].title}
-                      </span>
-                    </div>
+                {/* Clean Title Wordmark */}
+                <div className="space-y-2.5">
+                  <div className="h-[3px] w-10 bg-[#E5483B]" />
+                  <h1 className="font-display text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-[56px] leading-[1.02] drop-shadow-[0_4px_24px_rgba(0,0,0,0.65)]">
+                    JEJAK
+                    <br />
+                    NUSANTARA
+                  </h1>
+                  <p className="font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-white/60">
+                    Indonesia Street View Explorer
+                  </p>
+                </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      {(Object.keys(REGION_LABELS) as IslandRegionFilter[]).map((key) => {
-                        const selected = region === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => {
-                              audioEngine.unlock();
-                              audioEngine.playClick();
-                              setRegion(key);
-                            }}
-                            className={`rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer ${
-                              selected
-                                ? "bg-[#22362C] text-[#F5F2EB] border-2 border-[#E5A93B]"
-                                : "bg-[#0D1511] text-[#9FB0A6] border-2 border-transparent hover:bg-[#16221C] hover:text-[#F5F2EB]"
-                            } ${key === "all" ? "col-span-2" : ""}`}
-                          >
-                            <div className="text-xs font-bold">{REGION_LABELS[key].title}</div>
-                            <div className="mt-0.5 text-[10px] text-[#7F9488] truncate">
-                              {REGION_LABELS[key].subtitle}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Primary Launch Button */}
+                {/* Vertical Steam Menu Stack */}
+                <nav className="flex flex-col items-start space-y-2" aria-label="Menu Utama">
+                  {/* Primary Play Trigger */}
                   <button
                     type="button"
-                    onClick={startExpedition}
-                    className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-[#D94B38] px-6 py-4 font-display text-base font-bold tracking-wide text-[#F5F2EB] shadow-[0_10px_28px_rgba(217,75,56,0.35)] transition-all duration-150 hover:bg-[#E55845] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                    onMouseEnter={() => audioEngine.playHover()}
+                    onClick={() => startExpedition()}
+                    className="group mb-2 flex w-full max-w-[310px] items-center justify-between rounded-xl bg-[#E5483B] px-5 py-3.5 text-left text-white shadow-[0_12px_32px_rgba(229,72,59,0.34)] transition-all duration-150 hover:bg-[#EE574A] hover:translate-x-1 active:translate-x-0 cursor-pointer"
                   >
-                    <Play className="h-5 w-5 fill-current" />
-                    <span>Mulai Ekspedisi Nusantara</span>
-                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    <div>
+                      <div className="font-display text-base font-bold tracking-wide">
+                        MULAI MAIN
+                      </div>
+                      <div className="mt-0.5 text-[11px] font-medium text-white/85">
+                        {activeMapDef.name} · {activeModeDef.name}
+                      </div>
+                    </div>
+                    <Play className="h-5 w-5 fill-current transition-transform group-hover:translate-x-0.5" />
                   </button>
 
-                  {/* Personal Record Strip */}
-                  <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0C1310] p-3.5">
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7C9185]">
-                        Rekor Terbaik
-                      </div>
-                      <div className="mt-0.5 font-mono text-base font-bold text-[#E5A93B]">
-                        {stats.bestScore > 0 ? stats.bestScore.toLocaleString("id-ID") : "—"}
-                      </div>
+                  {/* Menu Row: Pilih Peta */}
+                  <button
+                    type="button"
+                    onMouseEnter={() => audioEngine.playHover()}
+                    onClick={() => {
+                      audioEngine.unlock();
+                      audioEngine.playClick();
+                      setDrawer("maps");
+                    }}
+                    className="group flex w-full max-w-[310px] items-center justify-between py-2.5 text-left transition-all duration-150 hover:translate-x-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <MapIcon className="h-4 w-4 text-white/55 group-hover:text-[#E5483B] transition-colors" />
+                      <span className="font-display text-lg font-semibold text-white/90 group-hover:text-white">
+                        Pilih Peta
+                      </span>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7C9185]">
-                        Ekspedisi
-                      </div>
-                      <div className="mt-0.5 font-mono text-base font-bold text-[#F5F2EB]">
-                        {stats.gamesPlayed}
-                      </div>
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-white/60 group-hover:text-white">
+                      <span>{activeMapDef.shortName}</span>
+                      <ChevronRight className="h-4 w-4" />
                     </div>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#7C9185]">
-                        Terdekat
-                      </div>
-                      <div className="mt-0.5 font-mono text-base font-bold text-[#2F9E66]">
-                        {stats.closestKm !== null
-                          ? stats.closestKm < 1
-                            ? `${Math.round(stats.closestKm * 1000)}m`
-                            : `${stats.closestKm.toFixed(1)}km`
-                          : "—"}
-                      </div>
+                  </button>
+
+                  {/* Menu Row: Mode Permainan */}
+                  <button
+                    type="button"
+                    onMouseEnter={() => audioEngine.playHover()}
+                    onClick={() => {
+                      audioEngine.unlock();
+                      audioEngine.playClick();
+                      setDrawer("mode");
+                    }}
+                    className="group flex w-full max-w-[310px] items-center justify-between py-2.5 text-left transition-all duration-150 hover:translate-x-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Compass className="h-4 w-4 text-white/55 group-hover:text-[#E5483B] transition-colors" />
+                      <span className="font-display text-lg font-semibold text-white/90 group-hover:text-white">
+                        Mode Main
+                      </span>
                     </div>
-                  </div>
-                </div>
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-white/60 group-hover:text-white">
+                      <span>{activeModeDef.name}</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </div>
+                  </button>
+
+                  {/* Menu Row: Pengaturan Audio & Kontrol */}
+                  <button
+                    type="button"
+                    onMouseEnter={() => audioEngine.playHover()}
+                    onClick={() => {
+                      audioEngine.unlock();
+                      audioEngine.playClick();
+                      setDrawer("settings");
+                    }}
+                    className="group flex w-full max-w-[310px] items-center justify-between py-2.5 text-left transition-all duration-150 hover:translate-x-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Sliders className="h-4 w-4 text-white/55 group-hover:text-[#E5483B] transition-colors" />
+                      <span className="font-display text-lg font-semibold text-white/90 group-hover:text-white">
+                        Pengaturan
+                      </span>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-white/45 group-hover:text-white" />
+                  </button>
+                </nav>
               </motion.div>
             </div>
 
-            {/* Clean Footer Attribution & Micro-Instructions */}
-            <footer className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pb-5 text-[11px] text-[#7A8F83] sm:px-8">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                <span>Geser 360° untuk mengamati sekitar</span>
-                <span>·</span>
-                <span>Klik panah jalan untuk melangkah</span>
-                <span>·</span>
-                <span>Zoom peta Indonesia untuk menancapkan pin akurat</span>
+            {/* Quiet Bottom Bar (Record & Minimal Attribution) */}
+            <footer className="relative z-20 flex flex-wrap items-center justify-between gap-4 px-6 pb-6 sm:px-14 lg:px-20 text-[11px] text-white/50">
+              <div className="flex items-center gap-5 font-mono">
+                {stats.bestScore > 0 ? (
+                  <>
+                    <span>
+                      REKOR <strong className="text-white/90">{stats.bestScore.toLocaleString("id-ID")}</strong>
+                    </span>
+                    <span>·</span>
+                    <span>{stats.gamesPlayed} EKSPEDISI</span>
+                  </>
+                ) : (
+                  <span>5 RONDE · GOOGLE STREET VIEW &amp; GOOGLE MAPS</span>
+                )}
               </div>
-              <div className="font-mono text-[10px] text-[#667B6F]">
-                Citra 360° KartaView (CC-BY-SA) · Peta OpenStreetMap &amp; Esri
-              </div>
+              <span className="font-mono text-[10px] text-white/40">v2.0 · Nusantara</span>
             </footer>
+
+            {/* ==================== SLIDE-OVER DRAWERS (PETA / MODE / PENGATURAN) ==================== */}
+            <AnimatePresence>
+              {drawer !== "none" && (
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    onClick={() => {
+                      audioEngine.playClick();
+                      setDrawer("none");
+                    }}
+                    className="fixed inset-0 z-30 bg-black/55"
+                  />
+                  <motion.aside
+                    initial={{ x: "100%" }}
+                    animate={{ x: 0 }}
+                    exit={{ x: "100%" }}
+                    transition={{ type: "spring", stiffness: 360, damping: 34 }}
+                    className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col bg-[#11141B] shadow-[-16px_0_48px_rgba(0,0,0,0.65)]"
+                  >
+                    {/* Drawer Header */}
+                    <div className="flex items-center justify-between border-b border-white/8 px-6 py-5">
+                      <div>
+                        <h2 className="font-display text-lg font-bold text-white">
+                          {drawer === "maps"
+                            ? "Pilih Peta"
+                            : drawer === "mode"
+                            ? "Mode Permainan"
+                            : "Pengaturan"}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-[#8B93A1]">
+                          {drawer === "maps"
+                            ? "Setiap peta punya kalibrasi poin sesuai luas wilayahnya."
+                            : drawer === "mode"
+                            ? "Klasik adalah mode default selayaknya GeoGuessr."
+                            : "Atur musik latar, efek suara, dan pintasan keyboard."}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playClick();
+                          setDrawer("none");
+                        }}
+                        aria-label="Tutup panel"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/6 text-white/70 hover:bg-white/12 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Drawer Body */}
+                    <div className="flex-1 overflow-y-auto px-6 py-5">
+                      {/* MAPS LIST */}
+                      {drawer === "maps" && (
+                        <div className="space-y-2">
+                          {MAP_ORDER.map((id) => {
+                            const item = MAP_DEFINITIONS[id];
+                            const selected = mapId === id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                onMouseEnter={() => audioEngine.playHover()}
+                                onClick={() => {
+                                  audioEngine.playClick();
+                                  setMapId(id);
+                                  setDrawer("none");
+                                }}
+                                className={`flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3.5 text-left transition-all cursor-pointer ${
+                                  selected
+                                    ? "bg-[#E5483B]/16 ring-1 ring-[#E5483B]"
+                                    : "bg-white/[0.03] hover:bg-white/[0.07]"
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-display text-sm font-bold text-white">
+                                      {item.name}
+                                    </span>
+                                    {item.badge && (
+                                      <span className="rounded bg-[#E5483B] px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white">
+                                        {item.badge}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-[#8B93A1] leading-snug">
+                                    {item.tagline}
+                                  </p>
+                                </div>
+                                {selected && (
+                                  <Check className="h-4 w-4 shrink-0 text-[#E5483B]" strokeWidth={2.8} />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* MODE LIST */}
+                      {drawer === "mode" && (
+                        <div className="space-y-2.5">
+                          {MODE_LIST.map((item) => {
+                            const selected = mode === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onMouseEnter={() => audioEngine.playHover()}
+                                onClick={() => {
+                                  audioEngine.playClick();
+                                  setMode(item.id);
+                                  setDrawer("none");
+                                }}
+                                className={`flex w-full flex-col rounded-xl px-4 py-4 text-left transition-all cursor-pointer ${
+                                  selected
+                                    ? "bg-[#E5483B]/16 ring-1 ring-[#E5483B]"
+                                    : "bg-white/[0.03] hover:bg-white/[0.07]"
+                                }`}
+                              >
+                                <div className="flex w-full items-center justify-between">
+                                  <span className="font-display text-base font-bold text-white">
+                                    {item.name}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-[#E5483B]">
+                                    {item.short}
+                                  </span>
+                                </div>
+                                <p className="mt-1.5 text-xs leading-relaxed text-[#9AA2B1]">
+                                  {item.summary}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* SETTINGS PANEL */}
+                      {drawer === "settings" && (
+                        <div className="space-y-6">
+                          {/* BGM */}
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                                <Music2 className="h-4 w-4 text-[#E5483B]" />
+                                <span>Musik Latar (BGM)</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateAudio({ bgmEnabled: !audioSettings.bgmEnabled });
+                                  audioEngine.playClick();
+                                }}
+                                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold cursor-pointer ${
+                                  audioSettings.bgmEnabled
+                                    ? "bg-[#2EA067] text-white"
+                                    : "bg-white/10 text-white/50"
+                                }`}
+                              >
+                                {audioSettings.bgmEnabled ? "AKTIF" : "MATI"}
+                              </button>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(audioSettings.bgmVolume * 100)}
+                              disabled={!audioSettings.bgmEnabled}
+                              onChange={(e) =>
+                                updateAudio({ bgmVolume: Number(e.target.value) / 100 })
+                              }
+                              className="jn-slider w-full"
+                            />
+                          </div>
+
+                          {/* SFX */}
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                                <Volume2 className="h-4 w-4 text-[#E5483B]" />
+                                <span>Efek Suara (SFX)</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateAudio({ sfxEnabled: !audioSettings.sfxEnabled });
+                                }}
+                                className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold cursor-pointer ${
+                                  audioSettings.sfxEnabled
+                                    ? "bg-[#2EA067] text-white"
+                                    : "bg-white/10 text-white/50"
+                                }`}
+                              >
+                                {audioSettings.sfxEnabled ? "AKTIF" : "MATI"}
+                              </button>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={Math.round(audioSettings.sfxVolume * 100)}
+                              disabled={!audioSettings.sfxEnabled}
+                              onChange={(e) =>
+                                updateAudio({ sfxVolume: Number(e.target.value) / 100 })
+                              }
+                              onMouseUp={() => audioEngine.playPinDrop()}
+                              onTouchEnd={() => audioEngine.playPinDrop()}
+                              className="jn-slider w-full"
+                            />
+                          </div>
+
+                          {/* Keyboard Shortcuts */}
+                          <div className="border-t border-white/8 pt-5 space-y-2.5">
+                            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8B93A1]">
+                              Kontrol Keyboard
+                            </div>
+                            {[
+                              ["Space", "Kunci tebakan / Lanjut ronde"],
+                              ["W / ↑", "Maju menyusuri jalan"],
+                              ["S / ↓", "Mundur di jalan"],
+                              ["+ / −", "Zoom kamera Street View"],
+                              ["R", "Kembali ke titik awal ronde"],
+                              ["Esc", "Menu jeda / tutup panel"],
+                            ].map(([k, desc]) => (
+                              <div
+                                key={k}
+                                className="flex items-center justify-between text-xs text-[#A3ABB9]"
+                              >
+                                <span>{desc}</span>
+                                <kbd className="rounded bg-white/8 px-2 py-0.5 font-mono text-[11px] text-white">
+                                  {k}
+                                </kbd>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </motion.aside>
+                </>
+              )}
+            </AnimatePresence>
           </motion.section>
         )}
 
-        {/* ==================== 2. LOADING / RADAR DISCOVERY SCREEN ==================== */}
+        {/* ==================== 2. CLEAN MINIMAL LOADING SCREEN ==================== */}
         {phase === "loading" && (
           <motion.section
             key="loading"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-6 text-center"
+            transition={{ duration: 0.2 }}
+            className="flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[#0D1015] px-6 text-center"
           >
-            <NusantaraBackdrop />
-
-            <div className="relative z-10 flex max-w-md flex-col items-center">
-              {/* Animated Brass Compass Radar */}
-              <div className="relative mb-7 flex h-28 w-28 items-center justify-center">
-                <span className="absolute inset-0 rounded-full border-2 border-[#E5A93B]/25 animate-ping" />
-                <div className="absolute inset-2 rounded-full border-2 border-dashed border-[#E5A93B]/55 animate-[spin_9s_linear_infinite]" />
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#131F19] shadow-[0_10px_30px_rgba(0,0,0,0.5)] border-2 border-[#E5A93B]">
-                  <Compass className="h-8 w-8 text-[#E5A93B] animate-[spin_4s_ease-in-out_infinite]" />
+            {loadError ? (
+              <div className="max-w-sm space-y-4">
+                <p className="text-sm font-medium text-[#F5B5AE]">{loadError}</p>
+                <div className="flex items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => fetchFreshRound(roundNumber, mapId)}
+                    className="flex items-center gap-2 rounded-lg bg-[#E5483B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#EE574A] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Coba Lagi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToLobby}
+                    className="rounded-lg bg-white/8 px-4 py-2.5 text-xs font-semibold text-white/80 hover:bg-white/14 cursor-pointer"
+                  >
+                    Menu Utama
+                  </button>
                 </div>
               </div>
-
-              <div className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-[#E5A93B]">
-                Ronde {roundNumber} dari {TOTAL_ROUNDS} · {REGION_LABELS[region].title}
-              </div>
-
-              {loadError ? (
-                <div className="mt-4 space-y-4 rounded-2xl bg-[#1A1312] p-5 border-2 border-[#D94B38]/60">
-                  <p className="text-sm text-[#F5D3CE]">{loadError}</p>
-                  <div className="flex items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => fetchFreshRound(roundNumber, region)}
-                      className="flex items-center gap-2 rounded-xl bg-[#D94B38] px-4 py-2.5 text-xs font-bold text-[#F5F2EB] hover:bg-[#E55845] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Coba Cari Lagi</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={goToLobby}
-                      className="rounded-xl bg-[#1E2B24] px-4 py-2.5 text-xs font-semibold text-[#C8D3CC] hover:text-[#F5F2EB] cursor-pointer"
-                    >
-                      Beranda
-                    </button>
-                  </div>
+            ) : (
+              <div className="w-64 space-y-4">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-white/50">
+                  Ronde {roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.name}
                 </div>
-              ) : (
-                <>
-                  <h2 className="mt-2 font-display text-2xl font-bold text-[#F5F2EB]">
-                    {LOADING_MESSAGES[loadingMsgIdx]}
-                  </h2>
-                  <p className="mt-2 text-xs text-[#8FA498]">
-                    Setiap lokasi dipilih secara acak langsung dari jaringan citra jalanan 360° Indonesia.
-                  </p>
-                </>
-              )}
-            </div>
+                <div className="h-[2px] w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="jn-indeterminate-bar h-full w-1/3 bg-[#E5483B]" />
+                </div>
+                <p className="text-xs text-[#8B93A1]">Menyiapkan jalanan Google Street View...</p>
+              </div>
+            )}
           </motion.section>
         )}
 
-        {/* ==================== 3. ACTIVE GAMEPLAY HUD ==================== */}
+        {/* ==================== 3. ACTIVE GAMEPLAY (RAZOR-CLEAN HUD) ==================== */}
         {phase === "playing" && currentRound && (
           <motion.section
             key={`play-${roundNumber}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: 0.2 }}
             className="relative h-[100dvh] w-full overflow-hidden"
           >
-            {/* Full-bleed 360° WebGL Street View */}
+            {/* Full-bleed Google Street View 360° Canvas */}
             <PanoramaViewer
               ref={viewerRef}
-              panoUrl={activePanoUrl}
-              previewUrl={activePreviewUrl}
+              panoId={activePanoId}
               panoHeading={activeHeading}
-              neighbors={activeNeighbors}
+              tileSize={activeTileSize}
+              zoomSizes={activeZoomSizes}
+              links={activeLinks}
               allowMove={mode !== "nmpz"}
               allowPanZoom={mode !== "nmpz"}
               isStepping={isStepping}
-              onHeadingChange={(deg, fov) => {
-                setCompassDeg(deg);
-                setCameraFov(fov);
-              }}
+              preserveCompass={preserveCompass}
+              onHeadingChange={(deg) => setCompassDeg(deg)}
               onStep={(token) => handleStep(token, false)}
             />
 
-            {/* TOP HUD BAR */}
-            <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
-              {/* Top-Left: Expedition Plate */}
-              <div className="pointer-events-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    audioEngine.playClick();
-                    setConfirmExit(true);
-                  }}
-                  title="Kembali ke Beranda"
-                  aria-label="Kembali ke Beranda"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E1512]/90 text-[#C8D3CC] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:bg-[#1B2721] hover:text-[#F5F2EB] active:scale-95 transition-colors cursor-pointer"
-                >
-                  <Home className="h-4 w-4" />
-                </button>
-
-                <div className="flex items-center gap-3.5 rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.48)] border-b-2 border-[#2A3D34]">
-                  <div>
-                    <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8DA296]">
-                      Ronde
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-sm font-bold text-[#F5F2EB]">
-                        {roundNumber}/{TOTAL_ROUNDS}
-                      </span>
-                      <div className="hidden sm:flex items-center gap-1">
-                        {Array.from({ length: TOTAL_ROUNDS }).map((_, idx) => {
-                          const rIdx = idx + 1;
-                          return (
-                            <span
-                              key={idx}
-                              className={`h-1.5 rounded-full transition-all ${
-                                rIdx < roundNumber
-                                  ? "w-2 bg-[#2F9E66]"
-                                  : rIdx === roundNumber
-                                  ? "w-4 bg-[#E5A93B]"
-                                  : "w-1.5 bg-[#31443A]"
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="h-6 w-[1.5px] bg-[#24342C]" />
-
-                  <div>
-                    <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8DA296]">
-                      Skor
-                    </div>
-                    <div className="font-mono text-sm font-bold text-[#E5A93B]">
-                      {totalScore.toLocaleString("id-ID")}
-                    </div>
-                  </div>
-
-                  {mode === "blitz" && (
-                    <>
-                      <div className="h-6 w-[1.5px] bg-[#24342C]" />
-                      <div>
-                        <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8DA296]">
-                          Waktu
-                        </div>
-                        <div
-                          className={`font-mono text-sm font-bold ${
-                            secondsLeft <= 10
-                              ? "text-[#D94B38] animate-pulse"
-                              : secondsLeft <= 25
-                              ? "text-[#E5A93B]"
-                              : "text-[#F5F2EB]"
-                          }`}
-                        >
-                          {formatTimer(secondsLeft)}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Top-Center: Live 360° Nusantara Compass */}
-              <div className="hidden md:block">
-                <CompassBar headingDeg={compassDeg} />
-              </div>
-
-              {/* Top-Right: Audio + Shortcuts */}
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    audioEngine.playClick();
-                    setShowShortcuts((s) => !s);
-                  }}
-                  title="Pintasan Keyboard"
-                  aria-label="Pintasan Keyboard"
-                  className="hidden sm:flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E1512]/90 text-[#C8D3CC] shadow-[0_6px_20px_rgba(0,0,0,0.42)] hover:bg-[#1B2721] hover:text-[#F5F2EB] cursor-pointer"
-                >
-                  <Keyboard className="h-4 w-4" />
-                </button>
-                <AudioControls />
-              </div>
-            </div>
-
-            {/* Mobile Compact Compass below top bar */}
-            <div className="pointer-events-none fixed left-1/2 top-[72px] z-20 -translate-x-1/2 md:hidden">
+            {/* TOP-CENTER: Frameless Sliding Compass */}
+            <div className="pointer-events-none fixed left-1/2 top-2.5 z-30 -translate-x-1/2">
               <CompassBar headingDeg={compassDeg} />
             </div>
 
-            {/* LEFT VERTICAL CAMERA CONTROL RAIL */}
-            {mode !== "nmpz" && (
-              <div className="fixed left-3 sm:left-4 bottom-24 md:bottom-6 z-20 flex flex-col items-center gap-1.5">
-                <div className="flex flex-col overflow-hidden rounded-xl bg-[#0E1512]/90 shadow-[0_8px_22px_rgba(0,0,0,0.48)] border border-[#23342B]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playClick();
-                      viewerRef.current?.zoomIn();
-                    }}
-                    title="Perbesar kamera (+)"
-                    aria-label="Perbesar kamera"
-                    className="flex h-10 w-10 items-center justify-center text-[#F5F2EB] hover:bg-[#1E2B24] active:scale-95 cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                  <div className="border-y border-[#23342B] py-1 text-center font-mono text-[10px] font-semibold text-[#E5A93B]">
-                    {zoomMultiplier}×
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playClick();
-                      viewerRef.current?.zoomOut();
-                    }}
-                    title="Perkecil kamera (-)"
-                    aria-label="Perkecil kamera"
-                    className="flex h-10 w-10 items-center justify-center text-[#F5F2EB] hover:bg-[#1E2B24] active:scale-95 cursor-pointer"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
+            {/* TOP-RIGHT: Single Unified Compact Status Bar + Audio + Pause */}
+            <div className="fixed right-3 top-3 sm:right-4 sm:top-4 z-30 flex items-center gap-1.5">
+              <div className="flex items-center gap-3 rounded-lg bg-[#0F1115]/84 px-3 py-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.42)]">
+                <div className="hidden sm:block text-[11px] font-semibold text-white/60">
+                  {activeMapDef.shortName}
+                </div>
+                <div className="hidden sm:block h-3.5 w-[1px] bg-white/15" />
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-white/50">
+                    Ronde
+                  </span>
+                  <span className="font-mono text-xs font-bold text-white">
+                    {roundNumber}/{TOTAL_ROUNDS}
+                  </span>
+                </div>
+                <div className="h-3.5 w-[1px] bg-white/15" />
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono text-xs font-bold text-white">
+                    {totalScore.toLocaleString("id-ID")}
+                  </span>
+                  <span className="text-[10px] text-white/50">pts</span>
                 </div>
 
+                {mode === "blitz" && (
+                  <>
+                    <div className="h-3.5 w-[1px] bg-white/15" />
+                    <span
+                      className={`font-mono text-xs font-bold ${
+                        secondsLeft <= 10
+                          ? "text-[#E5483B] animate-pulse"
+                          : secondsLeft <= 25
+                          ? "text-[#F0B429]"
+                          : "text-white"
+                      }`}
+                    >
+                      {formatTimer(secondsLeft)}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <AudioControls />
+
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playClick();
+                  setPaused(true);
+                }}
+                title="Jeda (Esc)"
+                aria-label="Jeda permainan"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F1115]/84 text-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#1B1F29] hover:text-white active:scale-95 transition-colors cursor-pointer"
+              >
+                <Pause className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* BOTTOM-LEFT: Minimal Circular Camera Controls */}
+            {mode !== "nmpz" && (
+              <div className="fixed left-3 sm:left-4 bottom-20 md:bottom-4 z-20 flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playClick();
+                    viewerRef.current?.zoomIn();
+                  }}
+                  title="Perbesar (+)"
+                  aria-label="Perbesar kamera"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1115]/82 text-white/90 shadow-md hover:bg-[#1C2029] hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playClick();
+                    viewerRef.current?.zoomOut();
+                  }}
+                  title="Perkecil (-)"
+                  aria-label="Perkecil kamera"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1115]/82 text-white/90 shadow-md hover:bg-[#1C2029] hover:text-white active:scale-95 cursor-pointer"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     audioEngine.playClick();
                     viewerRef.current?.resetView();
                   }}
-                  title="Luruskan arah kamera"
-                  aria-label="Luruskan arah kamera"
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E1512]/90 text-[#D9E2DC] shadow-[0_6px_18px_rgba(0,0,0,0.45)] hover:bg-[#1E2B24] hover:text-[#F5F2EB] active:scale-95 cursor-pointer"
+                  title="Reset arah kamera"
+                  aria-label="Reset arah kamera"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1115]/82 text-white/80 shadow-md hover:bg-[#1C2029] hover:text-white active:scale-95 cursor-pointer"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </button>
-
                 {stepCount > 0 && (
                   <button
                     type="button"
                     onClick={handleReturnToStart}
                     title="Kembali ke titik awal ronde (R)"
                     aria-label="Kembali ke titik awal ronde"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E5A93B] text-[#0E1512] shadow-[0_6px_20px_rgba(0,0,0,0.45)] hover:bg-[#F0BA54] active:scale-95 cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5483B] text-white shadow-md hover:bg-[#EE574A] active:scale-95 cursor-pointer"
                   >
-                    <Flag className="h-4 w-4" strokeWidth={2.4} />
+                    <Flag className="h-3.5 w-3.5" />
                   </button>
-                )}
-
-                {stepCount > 0 && (
-                  <div className="flex items-center gap-1 rounded-md bg-[#0E1512]/88 px-1.5 py-0.5 font-mono text-[10px] text-[#A8BBB0]">
-                    <Footprints className="h-3 w-3 text-[#E5A93B]" />
-                    <span>{stepCount}</span>
-                  </div>
                 )}
               </div>
             )}
 
-            {/* BOTTOM-RIGHT REAL DETAIL INDONESIA MAP */}
+            {/* BOTTOM-RIGHT: Compact Authentic Google Maps Guess Minimap */}
             <IndonesiaGuessMap
+              mapId={mapId}
               guess={guess}
               onSelectGuess={(coord) => {
                 audioEngine.unlock();
@@ -1036,7 +1099,7 @@ export default function GameShell() {
                 setGuess(coord);
               }}
               onConfirmGuess={() => submitGuess(false)}
-              disabled={submittingGuess}
+              disabled={submittingGuess || paused}
               submitting={submittingGuess}
               mobileOpen={mobileMapOpen}
               onMobileOpenChange={(open) => {
@@ -1046,89 +1109,126 @@ export default function GameShell() {
               }}
             />
 
-            {/* Keyboard Shortcuts Modal */}
-            {showShortcuts && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-                <div className="w-full max-w-sm rounded-2xl bg-[#111916] p-5 shadow-2xl border-2 border-[#25382E]">
-                  <div className="mb-4 flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold text-[#F5F2EB]">
-                      Pintasan Keyboard
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setShowShortcuts(false)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1C2A23] text-[#C8D3CC] hover:text-[#F5F2EB] cursor-pointer"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    {[
-                      ["Spasi", "Kunci tebakan setelah pin ditaruh"],
-                      ["W / ↑", "Melangkah maju mengikuti arah jalan"],
-                      ["S / ↓", "Melangkah mundur di jalan"],
-                      ["+ / -", "Perbesar / perkecil kamera 360°"],
-                      ["R", "Kembali ke titik awal ronde"],
-                      ["M", "Buka / tutup peta (tampilan layar kecil)"],
-                    ].map(([k, desc]) => (
-                      <div key={k} className="flex items-center justify-between gap-3">
-                        <span className="text-[#A8B9AF]">{desc}</span>
-                        <kbd className="rounded-md bg-[#1D2C24] px-2 py-1 font-mono text-[11px] font-semibold text-[#E5A93B]">
-                          {k}
-                        </kbd>
+            {/* STEAM-STYLE PAUSE OVERLAY */}
+            <AnimatePresence>
+              {paused && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4"
+                >
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    className="w-full max-w-sm rounded-2xl bg-[#141820] p-6 shadow-2xl space-y-5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-display text-lg font-bold text-white">Jeda</h3>
+                        <p className="font-mono text-[11px] text-[#8B93A1]">
+                          {activeMapDef.name} · Ronde {roundNumber}/{TOTAL_ROUNDS}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
+                      <button
+                        type="button"
+                        onClick={() => setPaused(false)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/8 text-white/75 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
 
-            {/* Confirm Exit Modal */}
-            {confirmExit && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-                <div className="w-full max-w-sm rounded-2xl bg-[#111916] p-5 shadow-2xl border-2 border-[#25382E] space-y-4">
-                  <div>
-                    <h3 className="font-display text-lg font-bold text-[#F5F2EB]">
-                      Akhiri Ekspedisi Sekarang?
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[#9BB0A4]">
-                      Progres ronde {roundNumber} dari {TOTAL_ROUNDS} akan dihapus jika kamu kembali ke beranda.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmExit(false)}
-                      className="flex-1 rounded-xl bg-[#1C2A23] py-2.5 text-xs font-bold text-[#F5F2EB] hover:bg-[#25372E] cursor-pointer"
-                    >
-                      Lanjut Main
-                    </button>
-                    <button
-                      type="button"
-                      onClick={goToLobby}
-                      className="flex-1 rounded-xl bg-[#D94B38] py-2.5 text-xs font-bold text-[#F5F2EB] hover:bg-[#E55845] cursor-pointer"
-                    >
-                      Ke Beranda
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+                    {/* Quick Audio Sliders inside Pause */}
+                    <div className="space-y-3 rounded-xl bg-white/[0.03] p-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-white/80">Musik Latar (BGM)</span>
+                          <button
+                            type="button"
+                            onClick={() => updateAudio({ bgmEnabled: !audioSettings.bgmEnabled })}
+                            className="font-mono text-[10px] font-bold text-[#E5483B] cursor-pointer"
+                          >
+                            {audioSettings.bgmEnabled ? "AKTIF" : "MATI"}
+                          </button>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round(audioSettings.bgmVolume * 100)}
+                          disabled={!audioSettings.bgmEnabled}
+                          onChange={(e) =>
+                            updateAudio({ bgmVolume: Number(e.target.value) / 100 })
+                          }
+                          className="jn-slider w-full"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-white/80">Efek Suara (SFX)</span>
+                          <button
+                            type="button"
+                            onClick={() => updateAudio({ sfxEnabled: !audioSettings.sfxEnabled })}
+                            className="font-mono text-[10px] font-bold text-[#E5483B] cursor-pointer"
+                          >
+                            {audioSettings.sfxEnabled ? "AKTIF" : "MATI"}
+                          </button>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round(audioSettings.sfxVolume * 100)}
+                          disabled={!audioSettings.sfxEnabled}
+                          onChange={(e) =>
+                            updateAudio({ sfxVolume: Number(e.target.value) / 100 })
+                          }
+                          className="jn-slider w-full"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playClick();
+                          setPaused(false);
+                        }}
+                        className="w-full rounded-xl bg-white py-3 text-xs font-bold uppercase tracking-wider text-[#0D1015] hover:bg-white/90 cursor-pointer"
+                      >
+                        Lanjutkan Main
+                      </button>
+                      <button
+                        type="button"
+                        onClick={goToLobby}
+                        className="w-full rounded-xl bg-white/8 py-3 text-xs font-semibold text-white/80 hover:bg-[#E5483B] hover:text-white transition-colors cursor-pointer"
+                      >
+                        Keluar ke Menu Utama
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.section>
         )}
 
-        {/* ==================== 4. ROUND RESULT REVEAL SCREEN ==================== */}
+        {/* ==================== 4. ROUND RESULT REVEAL ==================== */}
         {phase === "reveal" && latestReveal && (
           <motion.section
             key={`reveal-${latestReveal.roundNumber}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.28 }}
-            className="flex h-[100dvh] w-full flex-col bg-[#0B120F]"
+            transition={{ duration: 0.24 }}
+            className="flex h-[100dvh] w-full flex-col bg-[#0D1015]"
           >
-            {/* Top Interactive Result Map with Geodesic Line */}
-            <div className="relative h-[54dvh] sm:h-[58dvh] w-full shrink-0 border-b-2 border-[#22342B]">
+            {/* Full-bleed Google Maps Reveal */}
+            <div className="relative h-[58dvh] sm:h-[62dvh] w-full shrink-0">
               <ResultRevealMap
                 entries={[
                   {
@@ -1145,13 +1245,10 @@ export default function GameShell() {
                 ]}
               />
 
-              {/* Top Overlay Pill */}
-              <div className="pointer-events-none absolute left-4 top-4 z-[500] flex items-center gap-2">
-                <div className="rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-lg border border-[#24362D]">
-                  <span className="font-mono text-xs font-bold text-[#E5A93B]">
-                    HASIL RONDE {latestReveal.roundNumber} / {TOTAL_ROUNDS}
-                  </span>
-                </div>
+              <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-lg bg-[#0F1115]/88 px-3 py-1.5 shadow-lg">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-white/90">
+                  Ronde {latestReveal.roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.shortName}
+                </span>
               </div>
 
               <div className="absolute right-4 top-4 z-[500]">
@@ -1159,117 +1256,122 @@ export default function GameShell() {
               </div>
             </div>
 
-            {/* Bottom Cartographic Result Deck */}
-            <div className="flex flex-1 flex-col justify-between overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
-              <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                  {/* Revealed Real Indonesian Location */}
-                  <div className="space-y-1.5">
+            {/* Clean Editorial Result Strip */}
+            <div className="flex flex-1 flex-col justify-between overflow-y-auto border-t border-white/8 px-5 py-5 sm:px-10 sm:py-6">
+              <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${
+                        className={`font-mono text-xs font-bold uppercase tracking-wider ${
                           latestReveal.grade.tier === "perfect"
-                            ? "bg-[#E5A93B] text-[#0E1512]"
+                            ? "text-[#F0B429]"
                             : latestReveal.grade.tier === "great"
-                            ? "bg-[#2F9E66] text-[#F5F2EB]"
+                            ? "text-[#2EA067]"
                             : latestReveal.grade.tier === "good"
-                            ? "bg-[#244536] text-[#E5A93B]"
-                            : "bg-[#2B201E] text-[#F0A49A]"
+                            ? "text-white"
+                            : "text-[#E5483B]"
                         }`}
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>{latestReveal.grade.label}</span>
+                        {latestReveal.grade.label}
                       </span>
 
+                      {hotStreak >= 2 && (
+                        <span className="inline-flex items-center gap-1 rounded bg-[#F0B429]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#F0B429]">
+                          <Flame className="h-3 w-3" />
+                          STREAK {hotStreak}×
+                        </span>
+                      )}
+
                       {latestReveal.actual.shotYear && (
-                        <span className="rounded-lg bg-[#16221C] px-2 py-1 font-mono text-[11px] text-[#98ABA0]">
-                          Citra {latestReveal.actual.shotYear}
+                        <span className="font-mono text-[11px] text-[#7D8596]">
+                          · Google {latestReveal.actual.shotYear}
                         </span>
                       )}
                     </div>
 
-                    <h2 className="font-display text-2xl font-bold text-[#F5F2EB] sm:text-3xl">
+                    <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
                       {latestReveal.actual.addressLabel || latestReveal.actual.province}
                     </h2>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#9BB0A4]">
-                      <span className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-[#D94B38]" />
-                        Jarak tebakan:{" "}
-                        <strong className="font-mono text-[#F5F2EB]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#8B93A1]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-[#E5483B]" />
+                        Jarak:{" "}
+                        <strong className="font-mono text-white">
                           {latestReveal.distanceLabel}
                         </strong>
                       </span>
                       <a
-                        href={`https://www.openstreetmap.org/?mlat=${latestReveal.actual.lat}&mlon=${latestReveal.actual.lng}#map=16/${latestReveal.actual.lat}/${latestReveal.actual.lng}`}
+                        href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latestReveal.actual.lat},${latestReveal.actual.lng}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[#E5A93B] hover:underline"
+                        className="inline-flex items-center gap-1 text-white/70 hover:text-white hover:underline"
                       >
-                        <span>Lihat di OpenStreetMap</span>
+                        <span>Buka di Google Maps</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
                   </div>
 
-                  {/* Animated Score Counter */}
-                  <div className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#889D91]">
-                      Poin Ronde Ini
-                    </span>
+                  {/* Animated Score */}
+                  <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0">
                     <div className="flex items-baseline gap-1.5">
                       <AnimatedNumber
                         value={latestReveal.score}
                         playTicks={true}
                         prefix="+"
-                        className="font-mono text-3xl font-extrabold text-[#E5A93B] sm:text-4xl"
+                        className={`font-mono text-3xl font-extrabold sm:text-4xl ${
+                          latestReveal.score >= 4995
+                            ? "text-[#F0B429]"
+                            : latestReveal.score >= 3500
+                            ? "text-[#2EA067]"
+                            : "text-white"
+                        }`}
                       />
-                      <span className="font-mono text-sm text-[#7E9286]">/ 5.000</span>
+                      <span className="font-mono text-xs text-[#7D8596]">/ 5.000</span>
                     </div>
+                    <span className="font-mono text-[11px] text-[#8B93A1]">
+                      Total {totalScore.toLocaleString("id-ID")}
+                    </span>
                   </div>
                 </div>
 
-                {/* Animated Progress Bar */}
-                <div className="space-y-1.5">
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-[#17231D]">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(100, (latestReveal.score / 5000) * 100)}%` }}
-                      transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-                      className={`h-full rounded-full ${
-                        latestReveal.score >= 4500
-                          ? "bg-[#E5A93B]"
-                          : latestReveal.score >= 2800
-                          ? "bg-[#2F9E66]"
-                          : "bg-[#D94B38]"
-                      }`}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between font-mono text-[11px] text-[#7D9185]">
-                    <span>Total Ekspedisi: {totalScore.toLocaleString("id-ID")} poin</span>
-                    <span>Maks. {(roundNumber * 5000).toLocaleString("id-ID")}</span>
-                  </div>
+                {/* Crisp Score Progress Bar */}
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.min(100, (latestReveal.score / 5000) * 100)}%` }}
+                    transition={{ duration: 0.78, ease: [0.22, 1, 0.36, 1] }}
+                    className={`h-full rounded-full ${
+                      latestReveal.score >= 4995
+                        ? "bg-[#F0B429]"
+                        : latestReveal.score >= 3200
+                        ? "bg-[#2EA067]"
+                        : "bg-[#E5483B]"
+                    }`}
+                  />
                 </div>
 
-                {/* Next Round CTA */}
+                {/* Action Bar */}
                 <div className="flex items-center justify-between gap-3 pt-1">
                   <button
                     type="button"
                     onClick={goToLobby}
-                    className="rounded-xl bg-[#16221C] px-4 py-3 text-xs font-bold text-[#B3C3B9] hover:bg-[#1E2E26] hover:text-[#F5F2EB] cursor-pointer"
+                    className="rounded-lg bg-white/6 px-4 py-2.5 text-xs font-semibold text-white/75 hover:bg-white/12 hover:text-white cursor-pointer"
                   >
-                    Beranda
+                    Menu Utama
                   </button>
 
                   <button
                     type="button"
                     onClick={handleContinueAfterReveal}
-                    className="flex flex-1 sm:flex-initial sm:min-w-[260px] items-center justify-center gap-2.5 rounded-xl bg-[#2F9E66] px-6 py-3.5 font-display text-sm font-bold tracking-wide text-[#F5F2EB] shadow-[0_8px_24px_rgba(47,158,102,0.32)] hover:bg-[#36B274] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                    className="flex flex-1 sm:flex-initial sm:min-w-[230px] items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 font-display text-sm font-bold text-[#0D1015] hover:bg-white/90 active:scale-[0.99] transition-all cursor-pointer"
                   >
                     <span>
                       {roundNumber >= TOTAL_ROUNDS
-                        ? "Lihat Ringkasan Ekspedisi"
-                        : `Lanjut ke Ronde ${roundNumber + 1} / ${TOTAL_ROUNDS}`}
+                        ? "Ringkasan Ekspedisi"
+                        : `Ronde ${roundNumber + 1} / ${TOTAL_ROUNDS}`}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
@@ -1279,18 +1381,18 @@ export default function GameShell() {
           </motion.section>
         )}
 
-        {/* ==================== 5. FINAL EXPEDITION SUMMARY ==================== */}
+        {/* ==================== 5. FINAL 5-ROUND SUMMARY ==================== */}
         {phase === "summary" && (
           <motion.section
             key="summary"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="flex min-h-[100dvh] w-full flex-col bg-[#0B120F]"
+            transition={{ duration: 0.28 }}
+            className="flex min-h-[100dvh] w-full flex-col bg-[#0D1015]"
           >
-            {/* Full-Archipelago Multi-Round Reveal Map */}
-            <div className="relative h-[40dvh] sm:h-[44dvh] w-full shrink-0 border-b-2 border-[#22342B]">
+            {/* Multi-round Google Maps Summary */}
+            <div className="relative h-[42dvh] sm:h-[46dvh] w-full shrink-0">
               <ResultRevealMap
                 entries={completedRounds.map((r) => ({
                   roundNumber: r.roundNumber,
@@ -1305,9 +1407,9 @@ export default function GameShell() {
                 }))}
               />
 
-              <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-xl bg-[#0E1512]/92 px-3.5 py-2 shadow-lg border border-[#24362D]">
-                <span className="font-mono text-xs font-bold text-[#E5A93B]">
-                  JEJAK 5 RONDE · {REGION_LABELS[region].title.toUpperCase()}
+              <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-lg bg-[#0F1115]/88 px-3 py-1.5 shadow-lg">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-white/90">
+                  Selesai · {activeMapDef.name}
                 </span>
               </div>
 
@@ -1316,103 +1418,95 @@ export default function GameShell() {
               </div>
             </div>
 
-            {/* Summary Scorecard Deck */}
-            <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-between gap-6 px-4 py-6 sm:px-8">
+            {/* Clean Editorial Summary Deck */}
+            <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-between gap-6 border-t border-white/8 px-5 py-6 sm:px-10">
               <div className="space-y-5">
-                {/* Headline Score & Rank */}
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                  <div className="space-y-1">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div>
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A2921] px-2.5 py-1 text-xs font-bold text-[#E5A93B]">
-                        <Trophy className="h-3.5 w-3.5" />
-                        <span>Ekspedisi Selesai</span>
+                      <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#E5483B]">
+                        {activeMapDef.name} · {activeModeDef.name}
                       </span>
                       {isNewBest && (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#E5A93B] px-2.5 py-1 text-xs font-extrabold text-[#0E1512]">
-                          Rekor Baru!
+                        <span className="rounded bg-[#F0B429] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#0D1015]">
+                          REKOR BARU
                         </span>
                       )}
                     </div>
-                    <h2 className="font-display text-2xl font-bold text-[#F5F2EB] sm:text-3xl">
-                      {getExplorerRank(totalScore).title}
+                    <h2 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">
+                      {getRankTitle(totalScore)}
                     </h2>
-                    <p className="text-xs text-[#9BB0A4] sm:text-sm">
-                      {getExplorerRank(totalScore).note}
-                    </p>
                   </div>
 
-                  <div className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#889D91]">
-                      Total Skor
-                    </span>
-                    <div className="flex items-baseline gap-1.5">
-                      <AnimatedNumber
-                        value={totalScore}
-                        durationMs={1100}
-                        playTicks={true}
-                        className="font-mono text-4xl font-extrabold text-[#E5A93B] sm:text-5xl"
-                      />
-                      <span className="font-mono text-sm text-[#7E9286]">/ 25.000</span>
-                    </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <AnimatedNumber
+                      value={totalScore}
+                      durationMs={1050}
+                      playTicks={true}
+                      className="font-mono text-4xl font-extrabold text-white sm:text-5xl"
+                    />
+                    <span className="font-mono text-sm text-[#7D8596]">/ 25.000</span>
                   </div>
                 </div>
 
-                {/* 5-Round Breakdown Table */}
-                <div className="overflow-hidden rounded-2xl bg-[#111B16] border border-[#213229]">
-                  {completedRounds.map((r, idx) => (
+                {/* Clean Minimal Breakdown List */}
+                <div className="divide-y divide-white/8 rounded-xl bg-white/[0.03]">
+                  {completedRounds.map((r) => (
                     <div
                       key={r.roundNumber}
-                      className={`flex items-center justify-between gap-3 px-4 py-3 ${
-                        idx > 0 ? "border-t border-[#1D2D25]" : ""
-                      }`}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1B2B23] font-mono text-xs font-bold text-[#E5A93B]">
-                          {r.roundNumber}
+                        <span className="font-mono text-xs font-bold text-white/45">
+                          0{r.roundNumber}
                         </span>
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-[#F5F2EB]">
+                          <div className="truncate text-sm font-medium text-white">
                             {r.actual.addressLabel || r.actual.province}
                           </div>
-                          <div className="font-mono text-[11px] text-[#8DA296]">
-                            Jarak: {r.distanceLabel}
+                          <div className="font-mono text-[11px] text-[#8B93A1]">
+                            {r.distanceLabel}
                           </div>
                         </div>
                       </div>
-                      <div className="shrink-0 text-right">
-                        <div className="font-mono text-sm font-bold text-[#E5A93B]">
-                          {r.score.toLocaleString("id-ID")}
-                        </div>
-                        <div className="text-[10px] text-[#7D9185]">poin</div>
-                      </div>
+                      <span
+                        className={`shrink-0 font-mono text-sm font-bold ${
+                          r.score >= 4500
+                            ? "text-[#2EA067]"
+                            : r.score >= 2500
+                            ? "text-white"
+                            : "text-[#8B93A1]"
+                        }`}
+                      >
+                        {r.score.toLocaleString("id-ID")}
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={goToLobby}
-                    className="rounded-xl bg-[#16221C] px-4 py-3 text-xs font-bold text-[#C8D3CC] hover:bg-[#1E2E26] hover:text-[#F5F2EB] cursor-pointer"
+                    className="rounded-lg bg-white/8 px-4 py-2.5 text-xs font-semibold text-white/80 hover:bg-white/14 hover:text-white cursor-pointer"
                   >
-                    Ubah Mode
+                    Menu Utama
                   </button>
                   <button
                     type="button"
                     onClick={handleShareScore}
-                    className="flex items-center gap-2 rounded-xl bg-[#1A2921] px-4 py-3 text-xs font-bold text-[#E5A93B] hover:bg-[#23362C] cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-lg bg-white/8 px-4 py-2.5 text-xs font-semibold text-white/80 hover:bg-white/14 hover:text-white cursor-pointer"
                   >
                     {copiedShare ? (
                       <>
-                        <Check className="h-4 w-4 text-[#2F9E66]" />
-                        <span className="text-[#2F9E66]">Tersalin!</span>
+                        <Check className="h-3.5 w-3.5 text-[#2EA067]" />
+                        <span className="text-[#2EA067]">Tersalin</span>
                       </>
                     ) : (
                       <>
-                        <Share2 className="h-4 w-4" />
+                        <Share2 className="h-3.5 w-3.5" />
                         <span>Salin Hasil</span>
                       </>
                     )}
@@ -1421,11 +1515,11 @@ export default function GameShell() {
 
                 <button
                   type="button"
-                  onClick={startExpedition}
-                  className="flex flex-1 sm:flex-initial sm:min-w-[240px] items-center justify-center gap-2.5 rounded-xl bg-[#D94B38] px-6 py-3.5 font-display text-sm font-bold tracking-wide text-[#F5F2EB] shadow-[0_10px_28px_rgba(217,75,56,0.34)] hover:bg-[#E55845] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                  onClick={() => startExpedition()}
+                  className="flex flex-1 sm:flex-initial sm:min-w-[210px] items-center justify-center gap-2 rounded-xl bg-[#E5483B] px-6 py-3 font-display text-sm font-bold text-white shadow-[0_8px_24px_rgba(229,72,59,0.34)] hover:bg-[#EE574A] transition-all cursor-pointer"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  <span>Main Lagi (Lokasi Baru)</span>
+                  <span>Main Lagi</span>
                 </button>
               </div>
             </div>

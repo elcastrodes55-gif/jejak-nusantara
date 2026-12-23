@@ -1,21 +1,23 @@
 # Jejak Nusantara
 
-Gim eksplorasi jalanan 360° tebak lokasi Indonesia bergaya GeoGuessr — 100% berfokus pada kepulauan Indonesia dengan lokasi dinamis yang selalu baru dan acak di setiap ronde.
+Gim eksplorasi 360° tebak lokasi Indonesia bertenaga **Google Street View** & **Google Maps** — dirancang dengan antarmuka bersih bergaya gim desktop modern.
 
 ## Fitur Utama
 
-- **Mesin Penemuan Lokasi 360° Dinamis Nusantara**: Memindai jaringan jalanan aktif Indonesia secara *real-time* melalui KartaView Public API v2 (`projection=SPHERE`, 5.7K equirectangular) dengan pengacakan kriptografis lintas Sumatera, Jawa & Banten, Bali & Nusa Tenggara, Kalimantan, dan Sulawesi — tanpa daftar lokasi statis yang berulang.
-- **Anti-Cheat Token Terenkripsi**: Koordinat asli dan alamat lokasi disegel di server menggunakan AES-256-GCM hingga pemain mengunci tebakan.
-- **Penampil 360° WebGL Kustom (Three.js)**: Mendukung geser 360° dengan inersia halus, zoom teleskopik (`scroll` & *pinch-to-zoom* mobile), navigasi langkah menyusuri jalanan asli, serta kompas langsung (`U · TL · T · TG · S · BD · B · BL`).
-- **Peta Tebakan Indonesia Asli & Detail (Leaflet + OpenStreetMap & Esri)**: Peta asli Indonesia dari Sabang sampai Merauke lengkap dengan batas provinsi dan nama jalan hingga zoom detail, serta opsi tampilan **Peta Jalan** maupun **Satelit**.
-- **3 Mode Permainan**: *Eksplorasi* (5 ronde bebas waktu), *Tantangan Cepat* (90 detik/ronde), dan *Mode NMPZ* (kamera & gerak terkunci).
-- **Audio Prosedural Nusantara (Web Audio API)**: Musik latar (*BGM*) ambient pentatonis Nusantara yang menenangkan dan efek suara (*SFX*) taktil dengan kontrol volume independen.
+- **Google Street View 360° Asli & Dinamis**: Menggunakan panorama resmi mobil Google Street View (`2022–2026`, 4K *tiled progressive WebGL* dengan pemulihan *context* anti-crash) dan jalur jalan terhubung langsung sehingga pemain selalu mendarat di jalanan kota/pesisir Indonesia yang hidup — bukan hutan kosong.
+- **Peta Tebakan Google Maps Asli**: Peta jalan dan satelit hibrida Google Maps berbahasa Indonesia (`hl=id`, `@2x` tajam) dengan minimap kanan-bawah yang ringkas dan dapat diperbesar saat diarahkan kursor.
+- **8 Pilihan Peta (Termasuk Peta Khusus Manado)**:
+  - **Seluruh Indonesia** (merata lintas pulau)
+  - **Khusus Manado** *(Peta Spesial — Boulevard, Wenang, Sario, Wanea, Malalayang, Tikala, Paal Dua, Singkil, Tuminting, Mapanget dengan skala skor lokal terkalibrasi)*
+  - **Sulawesi** *(merata di 6 provinsi: Manado, Tomohon, Bitung, Kotamobagu, Gorontalo, Palu, Mamuju, Makassar, Parepare, Toraja, Kendari, Baubau)*
+  - **Jawa & Banten**, **Sumatera**, **Bali**, **Nusa Tenggara**, dan **Kalimantan**.
+- **Kalibrasi Poin Ketat & Adil per Wilayah**: Tebakan jauh tidak lagi mendapat poin tinggi; skala jarak menyesuaikan luas peta yang dimainkan (Indonesia, per pulau, hingga lokal Kota Manado).
+- **3 Mode Permainan**: *Klasik* (default GeoGuessr 5 ronde), *Cepat* (90 detik/ronde), dan *NMPZ* (kamera & gerak terkunci).
+- **Audio Studio Prosedural (Web Audio API)**: Reverb aula stereo asli (`ConvolverNode`), musik latar *Rhodes electric piano* hangat, serta efek suara foley taktil.
 
-## Menjalankan Secara Lokal
+## Menjalankan Lokal
 
 ```bash
 npm install
 npm run dev
 ```
-
-Buka `http://localhost:3000`.

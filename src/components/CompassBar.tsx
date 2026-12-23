@@ -3,7 +3,7 @@
 import React from "react";
 
 interface CompassBarProps {
-  headingDeg: number; // 0..360 clockwise from True North
+  headingDeg: number;
 }
 
 const CARDINALS: Record<number, { label: string; isNorth?: boolean; major?: boolean }> = {
@@ -17,16 +17,10 @@ const CARDINALS: Record<number, { label: string; isNorth?: boolean; major?: bool
   315: { label: "BL" },
 };
 
-const PX_PER_DEG = 2.6;
-
-function getDirectionLabel(deg: number): string {
-  const dirs = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
-  return dirs[Math.round(deg / 45) % 8];
-}
+const PX_PER_DEG = 2.4;
 
 export default function CompassBar({ headingDeg }: CompassBarProps) {
   const norm = ((headingDeg % 360) + 360) % 360;
-  // Render ticks across [-180..+540] so wrapping around 0°/360° is 100% seamless
   const ticks: number[] = [];
   for (let d = -180; d <= 540; d += 15) {
     ticks.push(d);
@@ -34,26 +28,20 @@ export default function CompassBar({ headingDeg }: CompassBarProps) {
 
   return (
     <div className="pointer-events-none flex flex-col items-center select-none">
-      <div className="relative h-10 w-[230px] sm:w-[300px] overflow-hidden rounded-xl bg-[#0E1512]/90 shadow-[0_6px_22px_rgba(0,0,0,0.45)] border-b-2 border-[#E5A93B]/35">
-        {/* Soft horizontal edge masks */}
-        <div
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10"
-          style={{
-            background: "linear-gradient(90deg, rgba(14,21,18,0.98) 0%, rgba(14,21,18,0) 100%)",
-          }}
-        />
-        <div
-          className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10"
-          style={{
-            background: "linear-gradient(270deg, rgba(14,21,18,0.98) 0%, rgba(14,21,18,0) 100%)",
-          }}
-        />
+      {/* Sleek frameless AAA/Steam compass strip with gradient mask */}
+      <div
+        className="relative h-8 w-[210px] sm:w-[270px] overflow-hidden"
+        style={{
+          maskImage:
+            "linear-gradient(90deg, transparent 0%, black 18%, black 82%, transparent 100%)",
+          WebkitMaskImage:
+            "linear-gradient(90deg, transparent 0%, black 18%, black 82%, transparent 100%)",
+        }}
+      >
+        {/* Center pointer chevron */}
+        <div className="absolute left-1/2 top-0 z-20 h-1.5 w-[2px] -translate-x-1/2 bg-[#E5483B]" />
 
-        {/* Center indicator notch */}
-        <div className="absolute left-1/2 top-0 z-20 h-2 w-0.5 -translate-x-1/2 bg-[#E5A93B]" />
-        <div className="absolute left-1/2 bottom-0 z-20 h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-[#E5A93B]" />
-
-        {/* Sliding degree strip */}
+        {/* Sliding degree ticks */}
         <div
           className="absolute left-1/2 top-0 h-full will-change-transform"
           style={{
@@ -71,18 +59,18 @@ export default function CompassBar({ headingDeg }: CompassBarProps) {
               >
                 {cardinal ? (
                   <span
-                    className={`font-mono text-xs font-bold tracking-wider ${
+                    className={`font-mono font-bold tracking-wider drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] ${
                       cardinal.isNorth
-                        ? "text-[#D94B38] text-[13px]"
+                        ? "text-[13px] text-[#E5483B]"
                         : cardinal.major
-                        ? "text-[#F5F2EB]"
-                        : "text-[#8EA196] text-[10px]"
+                        ? "text-[12px] text-white"
+                        : "text-[10px] text-white/70"
                     }`}
                   >
                     {cardinal.label}
                   </span>
                 ) : (
-                  <span className="h-2 w-[1.5px] rounded-full bg-[#4A5E53]" />
+                  <span className="h-2 w-[1.5px] rounded-full bg-white/45 shadow-sm" />
                 )}
               </div>
             );
@@ -90,10 +78,10 @@ export default function CompassBar({ headingDeg }: CompassBarProps) {
         </div>
       </div>
 
-      {/* Crisp tabular degree pill */}
-      <div className="mt-1 rounded-md bg-[#0E1512]/88 px-2 py-0.5 font-mono text-[10px] font-medium tracking-wider text-[#C7D3CC] shadow">
-        {String(Math.round(norm)).padStart(3, "0")}° {getDirectionLabel(norm)}
-      </div>
+      {/* Subtle numeric degree */}
+      <span className="mt-[-2px] font-mono text-[10px] font-semibold tracking-widest text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+        {String(Math.round(norm)).padStart(3, "0")}°
+      </span>
     </div>
   );
 }

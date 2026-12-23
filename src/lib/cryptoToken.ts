@@ -1,40 +1,32 @@
 import crypto from "crypto";
+import type { MapRegionId } from "./regions";
 
 // Stateless AES-256-GCM token sealing so coordinates & location labels never leak in Network DevTools.
 const SECRET_SEED =
   process.env.JEJAK_NUSANTARA_SECRET ||
-  "jejak-nusantara-archipelago-v1-cartography-seal-key";
+  "jejak-nusantara-archipelago-v2-google-sv-seal";
 
 const KEY = crypto.createHash("sha256").update(SECRET_SEED).digest();
 
 export interface SealedRoundPayload {
-  photoId: string;
-  sequenceId: string;
-  sequenceIndex: number;
+  panoId: string;
   lat: number;
   lng: number;
   heading: number;
-  panoUrl: string;
-  previewUrl: string;
-  shotDate: string;
-  province: string;
+  pitch: number;
+  roll: number;
+  mapId: MapRegionId;
+  street: string;
   city: string;
-  district: string;
-  corridorName: string;
-  islandGroup: string;
+  province: string;
+  shotYear: string;
   createdAt: number;
 }
 
 export interface SealedStepPayload {
-  photoId: string;
-  sequenceId: string;
-  sequenceIndex: number;
+  panoId: string;
   lat: number;
   lng: number;
-  heading: number;
-  panoUrl: string;
-  previewUrl: string;
-  shotDate: string;
 }
 
 export function sealPayload<T extends object>(payload: T): string {

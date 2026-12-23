@@ -2,23 +2,22 @@
 @import "leaflet/dist/leaflet.css";
 
 :root {
-  --bg-deep: #0b120f;
-  --surface-ink: #111916;
-  --surface-raise: #19251f;
-  --surface-well: #090f0c;
-  --accent-crimson: #d94b38;
-  --accent-gold: #e5a93b;
-  --accent-emerald: #2f9e66;
-  --text-bone: #f5f2eb;
-  --text-sage: #9fb0a6;
+  --bg-obsidian: #0d1015;
+  --surface-panel: #141820;
+  --surface-elevated: #1c212c;
+  --accent-primary: #e5483b;
+  --accent-hit: #2ea067;
+  --accent-gold: #f0b429;
+  --text-main: #f4f5f7;
+  --text-muted: #8b93a1;
 }
 
 @layer base {
   html,
   body {
     height: 100%;
-    background-color: var(--bg-deep);
-    color: var(--text-bone);
+    background-color: var(--bg-obsidian);
+    color: var(--text-main);
     font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
@@ -34,39 +33,52 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Quiet 2px loading shimmer bar */
+.jn-indeterminate-bar {
+  animation: jnSlideBar 1.2s ease-in-out infinite;
+}
+
+@keyframes jnSlideBar {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(360%);
+  }
+}
+
 /* Leaflet Marker Containers — NEVER override transform on outer .leaflet-marker-icon */
 .jn-leaflet-pin-icon {
   background: transparent !important;
   border: none !important;
 }
 
-/* Inner wrapper handles the tactile drop animation cleanly without colliding with Leaflet positioning */
 .jn-pin-inner {
   position: relative;
-  width: 34px;
-  height: 44px;
+  width: 30px;
+  height: 40px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: jnPinDrop 0.32s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  animation: jnPinDrop 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
 .jn-pin-pulse {
   position: absolute;
   bottom: 2px;
   left: 50%;
-  width: 22px;
-  height: 10px;
-  margin-left: -11px;
+  width: 20px;
+  height: 9px;
+  margin-left: -10px;
   border-radius: 50%;
-  border: 2px solid #d94b38;
+  border: 2px solid #e5483b;
   opacity: 0;
-  animation: jnPinRipple 1.6s ease-out infinite;
+  animation: jnPinRipple 1.5s ease-out infinite;
 }
 
 @keyframes jnPinDrop {
   0% {
-    transform: translateY(-18px) scale(0.76);
+    transform: translateY(-16px) scale(0.75);
     opacity: 0.45;
   }
   70% {
@@ -90,7 +102,7 @@
   }
 }
 
-/* Clean Nusantara Leaflet Controls Styling */
+/* Google Maps Leaflet Controls */
 .leaflet-container {
   background: #aadaff !important;
   font-family: var(--font-jakarta), system-ui, sans-serif !important;
@@ -101,28 +113,28 @@
 }
 
 .leaflet-control-attribution {
-  background: rgba(14, 21, 18, 0.8) !important;
-  color: #c5d1ca !important;
+  background: rgba(15, 17, 21, 0.72) !important;
+  color: #cbd5e1 !important;
   font-size: 9px !important;
-  padding: 2px 6px !important;
-  border-radius: 6px 0 0 0 !important;
+  padding: 1px 5px !important;
+  border-radius: 4px 0 0 0 !important;
 }
 
 .leaflet-control-attribution a {
-  color: #e5a93b !important;
+  color: #e2e8f0 !important;
 }
 
 .leaflet-bar {
-  border: 1.5px solid #26382f !important;
-  border-radius: 10px !important;
+  border: none !important;
+  border-radius: 8px !important;
   overflow: hidden;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
 }
 
 .leaflet-bar a {
-  background-color: rgba(14, 21, 18, 0.92) !important;
-  color: #f5f2eb !important;
-  border-bottom: 1px solid #26382f !important;
+  background-color: rgba(15, 17, 21, 0.9) !important;
+  color: #f4f5f7 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
   width: 32px !important;
   height: 32px !important;
   line-height: 30px !important;
@@ -130,44 +142,44 @@
 }
 
 .leaflet-bar a:hover {
-  background-color: #1d2c24 !important;
-  color: #e5a93b !important;
+  background-color: #1f2430 !important;
+  color: #ffffff !important;
 }
 
-/* Tactile Audio Range Slider */
+/* Sleek Studio Audio Slider */
 .jn-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
-  background: #24352c;
+  background: #272d3a;
   outline: none;
   cursor: pointer;
 }
 
 .jn-slider:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
 .jn-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #e5a93b;
-  border: 2px solid #0e1512;
+  background: #e5483b;
+  border: 2px solid #ffffff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
 
 .jn-slider::-moz-range-thumb {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #e5a93b;
-  border: 2px solid #0e1512;
+  background: #e5483b;
+  border: 2px solid #ffffff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
