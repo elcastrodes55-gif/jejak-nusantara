@@ -974,14 +974,14 @@ export default function GameShell() {
               onStep={(token) => handleStep(token, false)}
             />
 
-            {/* TOP-CENTER: Frameless Sliding Compass */}
-            <div className="pointer-events-none fixed left-1/2 top-2.5 z-30 -translate-x-1/2">
+            {/* TOP-CENTER: Frameless Sliding Compass (sits below top bar on mobile to prevent overlap) */}
+            <div className="pointer-events-none fixed left-1/2 top-[58px] md:top-2.5 z-30 -translate-x-1/2">
               <CompassBar headingDeg={compassDeg} />
             </div>
 
-            {/* TOP-RIGHT: Single Unified Compact Status Bar + Audio + Pause */}
-            <div className="fixed right-3 top-3 sm:right-4 sm:top-4 z-30 flex items-center gap-1.5">
-              <div className="flex items-center gap-3 rounded-lg bg-[#0F1115]/84 px-3 py-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.42)]">
+            {/* TOP-RIGHT (Desktop) / TOP-ROW (Mobile): Unified Compact Status Bar + Audio + Pause */}
+            <div className="fixed inset-x-3 top-3 md:inset-x-auto md:right-4 md:top-4 z-30 flex items-center justify-between md:justify-end gap-2 md:gap-1.5">
+              <div className="flex items-center gap-2.5 sm:gap-3 rounded-lg bg-[#0F1115]/84 px-3 py-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.42)]">
                 <div className="hidden sm:block text-[11px] font-semibold text-white/60">
                   {activeMapDef.shortName}
                 </div>
@@ -1020,20 +1020,22 @@ export default function GameShell() {
                 )}
               </div>
 
-              <AudioControls />
+              <div className="flex items-center gap-1.5">
+                <AudioControls />
 
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playClick();
-                  setPaused(true);
-                }}
-                title="Jeda (Esc)"
-                aria-label="Jeda permainan"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F1115]/84 text-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#1B1F29] hover:text-white active:scale-95 transition-colors cursor-pointer"
-              >
-                <Pause className="h-4 w-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playClick();
+                    setPaused(true);
+                  }}
+                  title="Jeda (Esc)"
+                  aria-label="Jeda permainan"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F1115]/84 text-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#1B1F29] hover:text-white active:scale-95 transition-colors cursor-pointer"
+                >
+                  <Pause className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* BOTTOM-LEFT: Minimal Circular Camera Controls */}

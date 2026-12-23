@@ -103,9 +103,9 @@ export default function ResultRevealMap({ entries, className = "" }: ResultRevea
 
       map = L.map(containerRef.current, {
         center: [-2.2, 117.5],
-        zoom: 4.5,
-        zoomSnap: 0.25,
-        minZoom: 3.5,
+        zoom: 5,
+        zoomSnap: 1,
+        minZoom: 4,
         maxZoom: 18,
         zoomControl: false,
         attributionControl: true,

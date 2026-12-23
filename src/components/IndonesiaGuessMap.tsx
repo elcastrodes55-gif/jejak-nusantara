@@ -102,15 +102,16 @@ export default function IndonesiaGuessMap({
       if (disposed || !mapContainerRef.current) return;
       leafletRef.current = L;
 
+      const baseZoom = Math.round(mapDef.mapZoom);
       const initZoom =
-        window.innerWidth < 768 ? Math.max(3.5, mapDef.mapZoom - 0.5) : mapDef.mapZoom;
+        window.innerWidth < 768 ? Math.max(4, baseZoom - 1) : baseZoom;
 
       const map = L.map(mapContainerRef.current, {
         center: mapDef.mapCenter,
         zoom: initZoom,
-        zoomSnap: 0.25,
-        zoomDelta: 0.75,
-        minZoom: 3.5,
+        zoomSnap: 1,
+        zoomDelta: 1,
+        minZoom: 4,
         maxZoom: 19,
         maxBounds: [
           [-16.0, 88.0],
@@ -176,7 +177,8 @@ export default function IndonesiaGuessMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const z = isDesktop ? mapDef.mapZoom : Math.max(3.5, mapDef.mapZoom - 0.5);
+    const baseZoom = Math.round(mapDef.mapZoom);
+    const z = isDesktop ? baseZoom : Math.max(4, baseZoom - 1);
     map.setView(mapDef.mapCenter, z, { animate: false });
   }, [mapId, mapReady, isDesktop, mapDef.mapCenter, mapDef.mapZoom]);
 
@@ -228,8 +230,8 @@ export default function IndonesiaGuessMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const t1 = window.setTimeout(() => map.invalidateSize({ animate: false }), 50);
-    const t2 = window.setTimeout(() => map.invalidateSize({ animate: false }), 280);
+    const t1 = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 60);
+    const t2 = window.setTimeout(() => map.invalidateSize({ animate: false, pan: false }), 320);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -253,7 +255,8 @@ export default function IndonesiaGuessMap({
   };
 
   const resetRegionView = () => {
-    const z = isDesktop ? mapDef.mapZoom : Math.max(3.5, mapDef.mapZoom - 0.5);
+    const baseZoom = Math.round(mapDef.mapZoom);
+    const z = isDesktop ? baseZoom : Math.max(4, baseZoom - 1);
     mapRef.current?.flyTo(mapDef.mapCenter, z, { duration: 0.45 });
   };
 

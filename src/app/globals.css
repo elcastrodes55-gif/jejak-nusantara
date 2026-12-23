@@ -108,6 +108,11 @@
   font-family: var(--font-jakarta), system-ui, sans-serif !important;
 }
 
+.leaflet-tile-container img.leaflet-tile {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
 .jn-guess-map-canvas.leaflet-container {
   cursor: crosshair !important;
 }
