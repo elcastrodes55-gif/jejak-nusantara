@@ -27,23 +27,21 @@ import {
   UserCircle2,
   Palette,
   ArrowRight,
+  ArrowLeft,
   MapPin,
-  Eye,
-  EyeOff,
 } from "lucide-react";
 import PanoramaViewer, { PanoramaViewerHandle } from "./PanoramaViewer";
 import IndonesiaGuessMap, { GuessCoord } from "./IndonesiaGuessMap";
 import ResultRevealMap, { RevealEntry } from "./ResultRevealMap";
 import CompassBar from "./CompassBar";
 import AudioControls from "./AudioControls";
-import SpaceEarthBackdrop from "./SpaceEarthBackdrop";
+import MenuScenicBackdrop from "./MenuScenicBackdrop";
 import Avatar3DStage from "./Avatar3DStage";
 import AvatarPortrait from "./AvatarPortrait";
 import AuthAvatarModal from "./AuthAvatarModal";
 import LeaderboardModal from "./LeaderboardModal";
 import MultiplayerHubModal from "./MultiplayerHubModal";
 import MultiplayerRoomView from "./MultiplayerRoomView";
-import InteractiveMapPickerModal from "./InteractiveMapPickerModal";
 import {
   ConfettiBurst,
   RoundStingerOverlay,
@@ -51,7 +49,6 @@ import {
 } from "./MotionEffects";
 import {
   AvatarConfig,
-  CHARACTER_CATALOG,
   DEFAULT_AVATAR,
   getPlayerRankFromXp,
   PlayerProfile,
@@ -59,15 +56,17 @@ import {
 } from "@/lib/avatar";
 import {
   AccuracyGrade,
+  formatDistanceId,
   MAP_DEFINITIONS,
+  MAP_ORDER,
   MapRegionId,
 } from "@/lib/regions";
 import { PanoZoomSize, RoadLink } from "@/lib/streetview";
 import { audioEngine, AudioSettings } from "@/lib/audio";
 
-type GamePhase = "lobby" | "loading" | "playing" | "reveal" | "summary" | "multiplayer";
+type GamePhase = "lobby" | "setup" | "loading" | "playing" | "reveal" | "summary" | "multiplayer";
 type GameMode = "classic" | "blitz" | "nmpz";
-type SideDrawer = "none" | "mode" | "settings";
+type LobbyDrawer = "none" | "settings";
 
 interface RoundData {
   roundToken: string;
@@ -110,7 +109,7 @@ interface LocalStats {
 const TOTAL_ROUNDS = 5;
 const BLITZ_SECONDS = 60;
 const STATS_KEY = "kakigatal_stats_v3";
-const AVATAR_LOCAL_KEY = "kakigatal_voxel_avatar_v4";
+const AVATAR_LOCAL_KEY = "kakigatal_guest_avatar_v3";
 
 const MODE_DEFINITIONS: Record<
   GameMode,
@@ -145,12 +144,11 @@ function formatTimer(sec: number): string {
 
 export default function GameShell() {
   const [phase, setPhase] = useState<GamePhase>("lobby");
-  const [drawer, setDrawer] = useState<SideDrawer>("none");
-  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [drawer, setDrawer] = useState<LobbyDrawer>("none");
   const [mapId, setMapId] = useState<MapRegionId>("indonesia");
   const [mode, setMode] = useState<GameMode>("classic");
 
-  // User account & Sulut Voxel 3D Avatar state
+  // User account & 3D Avatar state
   const [user, setUser] = useState<PlayerProfile | null>(null);
   const [draftAvatar, setDraftAvatar] = useState<AvatarConfig>(DEFAULT_AVATAR);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -161,6 +159,7 @@ export default function GameShell() {
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [pendingInviteRoom, setPendingInviteRoom] = useState<string | null>(null);
 
+  // Audio state synced with engine
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
     audioEngine.getSettings()
   );
@@ -170,7 +169,6 @@ export default function GameShell() {
   const [currentRound, setCurrentRound] = useState<RoundData | null>(null);
   const [completedRounds, setCompletedRounds] = useState<CompletedRound[]>([]);
   const [lastReveal, setLastReveal] = useState<CompletedRound | null>(null);
-  const [revealCardCollapsed, setRevealCardCollapsed] = useState(false);
   const [animatedScore, setAnimatedScore] = useState(0);
   const [xpEarnedSummary, setXpEarnedSummary] = useState<number | null>(null);
   const [scoreSavedOnline, setScoreSavedOnline] = useState(false);
@@ -203,6 +201,7 @@ export default function GameShell() {
   const requestIdRef = useRef(0);
   const submittingRef = useRef(false);
 
+  // Hydrate session, local stats, guest avatar, & URL ?room= invite code
   const refreshSession = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
@@ -243,6 +242,7 @@ export default function GameShell() {
     return unsub;
   }, [refreshSession]);
 
+  // Auto-join invited ?room= link once signed in
   useEffect(() => {
     if (!pendingInviteRoom) return;
     if (!user) {
@@ -284,7 +284,6 @@ export default function GameShell() {
 
   const activeMapDef = MAP_DEFINITIONS[mapId] || MAP_DEFINITIONS.indonesia;
   const activeModeDef = MODE_DEFINITIONS[mode];
-  const charMeta = CHARACTER_CATALOG[draftAvatar.character] || CHARACTER_CATALOG.peks;
 
   const totalScore = useMemo(
     () => completedRounds.reduce((acc, r) => acc + r.score, 0),
@@ -300,6 +299,7 @@ export default function GameShell() {
     return s;
   }, [completedRounds]);
 
+  // Fetch a fresh Google Street View round
   const fetchFreshRound = useCallback(
     async (nextRoundNum: number, targetMap: MapRegionId) => {
       const reqId = ++requestIdRef.current;
@@ -310,7 +310,6 @@ export default function GameShell() {
       setPaused(false);
       setStepCount(0);
       setPreserveCompass(false);
-      setRevealCardCollapsed(false);
       setSecondsLeft(BLITZ_SECONDS);
 
       try {
@@ -346,6 +345,7 @@ export default function GameShell() {
         setCompassDeg(round.heading);
         setPhase("playing");
 
+        // Kinetic round intro motion-graphics stinger!
         setShowRoundStinger(true);
         audioEngine.playRoundIntro();
         window.setTimeout(() => setShowRoundStinger(false), 1100);
@@ -365,7 +365,6 @@ export default function GameShell() {
       audioEngine.unlock();
       audioEngine.playClick();
       setDrawer("none");
-      setMapPickerOpen(false);
       setCompletedRounds([]);
       setLastReveal(null);
       setXpEarnedSummary(null);
@@ -376,6 +375,7 @@ export default function GameShell() {
     [mapId, fetchFreshRound]
   );
 
+  // Walk along Google Street View road
   const handleStep = useCallback(async (stepToken: string, isResetToStart = false) => {
     setIsStepping(true);
     audioEngine.playStep();
@@ -404,6 +404,7 @@ export default function GameShell() {
     handleStep(currentRound.startStepToken, true);
   }, [currentRound, stepCount, isStepping, handleStep]);
 
+  // Submit solo guess
   const submitGuess = useCallback(
     async (timedOut = false) => {
       if (!currentRound || submittingRef.current) return;
@@ -444,20 +445,20 @@ export default function GameShell() {
         setLastReveal(result);
         setCompletedRounds((prev) => [...prev, result]);
         setMobileMapOpen(false);
-        setRevealCardCollapsed(false);
         setPhase("reveal");
 
+        // Odometer rolling counter + tiered reveal SFX
         audioEngine.playReveal(result.score);
         setAnimatedScore(0);
         const startTime = performance.now();
-        const dur = 860;
+        const dur = 820;
         let lastTick = 0;
         const animateScore = (now: number) => {
           const p = Math.min(1, (now - startTime) / dur);
           const eased = 1 - Math.pow(1 - p, 3);
           const val = Math.round(result.score * eased);
           setAnimatedScore(val);
-          if (now - lastTick > 62 && p < 0.94 && result.score > 0) {
+          if (now - lastTick > 65 && p < 0.94 && result.score > 0) {
             lastTick = now;
             audioEngine.playScoreTick(eased);
           }
@@ -474,6 +475,7 @@ export default function GameShell() {
     [currentRound, guess, roundNumber]
   );
 
+  // Blitz 60s countdown
   useEffect(() => {
     if (phase !== "playing" || mode !== "blitz" || paused) return;
     if (secondsLeft <= 0) {
@@ -490,6 +492,7 @@ export default function GameShell() {
     return () => window.clearTimeout(id);
   }, [phase, mode, paused, secondsLeft, submitGuess]);
 
+  // Continue after reveal -> Next round OR Summary (auto-saves to Supabase Leaderboard!)
   const handleContinueAfterReveal = useCallback(async () => {
     audioEngine.playClick();
     if (roundNumber >= TOTAL_ROUNDS) {
@@ -517,6 +520,7 @@ export default function GameShell() {
       setPhase("summary");
       audioEngine.playSummaryFanfare(finalScore);
 
+      // Submit to Supabase Leaderboard if signed in!
       if (user) {
         try {
           const res = await fetch("/api/leaderboard", {
@@ -537,7 +541,7 @@ export default function GameShell() {
             if (data.user) setUser(data.user);
           }
         } catch {
-          // ignore
+          // ignore offline error
         }
       }
     } else {
@@ -576,15 +580,21 @@ export default function GameShell() {
     }
   }, [activeMapDef.name, activeModeDef.name, totalScore, completedRounds]);
 
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (authModalOpen || leaderboardOpen || multiplayerHubOpen || mapPickerOpen) return;
+      if (authModalOpen || leaderboardOpen || multiplayerHubOpen) return;
 
       if (e.key === "Escape") {
         if (phase === "playing") {
           audioEngine.playClick();
           setPaused((p) => !p);
+          return;
+        }
+        if (phase === "setup") {
+          audioEngine.playClick();
+          setPhase("lobby");
           return;
         }
         if (phase === "lobby" && drawer !== "none") {
@@ -632,7 +642,6 @@ export default function GameShell() {
     authModalOpen,
     leaderboardOpen,
     multiplayerHubOpen,
-    mapPickerOpen,
     submitGuess,
     handleReturnToStart,
     handleContinueAfterReveal,
@@ -640,6 +649,7 @@ export default function GameShell() {
 
   const rankInfo = user ? getPlayerRankFromXp(user.xp) : null;
 
+  // ==================== MULTIPLAYER LIVE ROOM VIEW ====================
   if (phase === "multiplayer" && activeRoomCode && user) {
     return (
       <MultiplayerRoomView
@@ -655,7 +665,7 @@ export default function GameShell() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#040814] text-slate-100">
+    <main className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#FAF6EE] text-[#0E2A3B]">
       {/* Global Modals */}
       <AuthAvatarModal
         open={authModalOpen}
@@ -690,42 +700,29 @@ export default function GameShell() {
         }}
       />
 
-      <InteractiveMapPickerModal
-        open={mapPickerOpen}
-        selectedMapId={mapId}
-        onSelectMap={(id) => setMapId(id)}
-        onPlayNow={(id) => startSoloGame(id)}
-        onClose={() => setMapPickerOpen(false)}
-      />
-
       <AnimatePresence mode="wait">
-        {/* ==================== 1. SPACE & EARTH OZONE MAIN MENU ==================== */}
+        {/* ==================== 1. CLEAN SIMPLIFIED MAIN MENU ==================== */}
         {phase === "lobby" && (
           <motion.section
             key="lobby"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.03 }}
-            transition={{ duration: 0.3 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="relative flex min-h-[100dvh] w-full flex-col justify-between"
           >
-            {/* 2D HTML5 Canvas Space + Curved Earth Horizon with Blue Ozone Halo & Parallax */}
-            <SpaceEarthBackdrop />
+            {/* Sunlit 360° Indonesian Street View backdrop */}
+            <MenuScenicBackdrop />
 
-            {/* Top Navigation Bar */}
-            <header className="relative z-20 flex items-center justify-between gap-3 px-4 sm:px-10 lg:px-14 pt-4 sm:pt-6">
+            {/* Clean Top Bar */}
+            <header className="relative z-20 flex items-center justify-between gap-3 px-5 sm:px-10 lg:px-14 pt-5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 text-sky-300 shadow-[0_0_18px_rgba(56,189,248,0.28)]">
-                  <MapPin className="h-5 w-5" strokeWidth={2.4} />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF5A36] text-white shadow-sm">
+                  <MapPin className="h-5 w-5" strokeWidth={2.3} />
                 </div>
-                <div className="hidden sm:block leading-tight">
-                  <div className="font-display text-lg font-bold tracking-tight text-white">
-                    Kaki<span className="text-sky-400">Gatal</span>
-                  </div>
-                  <div className="font-mono text-[9px] font-semibold uppercase tracking-[0.22em] text-sky-300/70">
-                    Nusantara 360°
-                  </div>
-                </div>
+                <span className="font-display text-lg font-bold tracking-tight text-[#0E2A3B]">
+                  KakiGatal
+                </span>
               </div>
 
               <div className="flex items-center gap-2">
@@ -737,9 +734,9 @@ export default function GameShell() {
                     audioEngine.playClick();
                     setLeaderboardOpen(true);
                   }}
-                  className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-400/12 px-3 py-1.5 font-display text-xs font-bold text-amber-200 backdrop-blur-md hover:bg-amber-400/22 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl border border-[#0E2A3B]/12 bg-white/90 px-3 py-2 text-xs font-bold text-[#0E2A3B] shadow-xs hover:bg-white cursor-pointer backdrop-blur-xs"
                 >
-                  <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                  <Trophy className="h-3.5 w-3.5 text-[#D97706]" />
                   <span className="hidden sm:inline">Leaderboard</span>
                 </button>
 
@@ -752,26 +749,24 @@ export default function GameShell() {
                     setAuthModalTab(user ? "avatar" : "auth");
                     setAuthModalOpen(true);
                   }}
-                  className="flex items-center gap-2 rounded-xl border border-sky-400/30 bg-[#071124]/82 pl-1.5 pr-3 py-1 backdrop-blur-md hover:border-sky-400/70 cursor-pointer"
+                  className="flex items-center gap-2 rounded-xl border border-[#0E2A3B]/12 bg-white/90 pl-1.5 pr-3 py-1.5 shadow-xs hover:bg-white cursor-pointer backdrop-blur-xs"
                 >
                   {user ? (
                     <>
-                      <AvatarPortrait config={draftAvatar} size={28} alt={user.username} />
+                      <AvatarPortrait config={draftAvatar} size={26} alt={user.username} />
                       <div className="text-left leading-tight">
-                        <div className="font-display text-xs font-bold text-white max-w-[100px] truncate">
+                        <div className="font-display text-xs font-bold text-[#0E2A3B] max-w-[96px] truncate">
                           {user.username}
                         </div>
-                        <div className="font-mono text-[9px] text-sky-300">
-                          Lv.{rankInfo?.level || 1} · {user.duelRating} ELO
+                        <div className="font-mono text-[10px] font-semibold text-[#0EA5A4]">
+                          Lv.{rankInfo?.level || 1}
                         </div>
                       </div>
                     </>
                   ) : (
                     <>
-                      <UserCircle2 className="h-6 w-6 text-sky-400" />
-                      <span className="font-display text-xs font-bold text-white">
-                        Masuk / Daftar
-                      </span>
+                      <UserCircle2 className="h-5 w-5 text-[#FF5A36]" />
+                      <span className="text-xs font-bold text-[#0E2A3B]">Masuk</span>
                     </>
                   )}
                 </button>
@@ -780,51 +775,50 @@ export default function GameShell() {
               </div>
             </header>
 
-            {/* Center Split Stage: Left Clean Space-Game Menu | Right Hero 3D Voxel Character */}
-            <div className="relative z-20 mx-auto my-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-[1.06fr_0.94fr] items-center gap-6 px-5 sm:px-10 lg:px-14 py-4">
-              {/* LEFT COLUMN */}
+            {/* Centered Two-Column Hub: Clean Mode Picker | 3D Voxel Character */}
+            <div className="relative z-20 mx-auto my-auto grid w-full max-w-5xl grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] items-center gap-8 px-5 sm:px-10 lg:px-14 py-6">
+              {/* LEFT: Title + Simple Game Mode Choices (Map comes AFTER picking mode!) */}
               <motion.div
-                initial={{ opacity: 0, x: -22 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-lg space-y-5"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="max-w-md space-y-6"
               >
-                <div className="space-y-2.5">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-sky-500/12 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-sky-200 backdrop-blur-sm">
-                    <Sparkles className="h-3 w-3 text-sky-400 shrink-0" />
-                    <span>STREET VIEW 360° · SOLO · MABAR · DUEL</span>
-                  </div>
-                  <h1 className="font-display text-5xl sm:text-6xl font-bold tracking-tight text-white leading-[0.98] drop-shadow-[0_4px_28px_rgba(56,189,248,0.28)]">
-                    Kaki<span className="text-sky-400">Gatal</span>
+                <div className="space-y-2">
+                  <h1 className="font-display text-5xl sm:text-6xl font-black tracking-tight text-[#0E2A3B] leading-[0.98]">
+                    Kaki<span className="text-[#FF5A36]">Gatal</span>
                   </h1>
-                  <p className="text-sm text-slate-300 max-w-md leading-relaxed">
-                    Turun dari orbit ke jalanan asli Nusantara. Susuri Google Street View, tebak titiknya di peta, dan adu tajam bersama teman!
+                  <p className="text-sm font-medium text-[#314E60] leading-relaxed">
+                    Tebak lokasi jalanan asli di seluruh Indonesia. Pilih mode permainanmu.
                   </p>
                 </div>
 
-                {/* Primary Hero Play CTA */}
-                <div className="space-y-3">
+                {/* Primary Mode Actions — Clean Hierarchy */}
+                <div className="space-y-2.5">
                   <button
                     type="button"
                     onMouseEnter={() => audioEngine.playHover()}
-                    onClick={() => startSoloGame()}
-                    className="group flex w-full items-center justify-between rounded-2xl border border-sky-300/45 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 px-6 py-4 text-left text-white shadow-[0_12px_36px_rgba(14,165,233,0.38)] transition-all duration-150 hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                    onClick={() => {
+                      audioEngine.unlock();
+                      audioEngine.playClick();
+                      setPhase("setup");
+                    }}
+                    className="group flex w-full items-center justify-between rounded-2xl bg-[#FF5A36] px-6 py-4 text-left text-white shadow-[0_8px_24px_rgba(255,90,54,0.28)] transition-all duration-200 hover:bg-[#F04E2B] hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
                   >
                     <div>
-                      <div className="font-display text-xl font-bold tracking-wide">
-                        MULAI MAIN SOLO
+                      <div className="font-display text-lg font-bold tracking-tight">
+                        Main Solo
                       </div>
-                      <div className="mt-0.5 text-xs font-medium text-sky-100/90">
-                        {activeMapDef.name} · Mode {activeModeDef.name}
+                      <div className="text-xs font-medium text-white/85">
+                        5 ronde · Pilih peta wilayah Indonesia
                       </div>
                     </div>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 border border-white/25 transition-transform group-hover:scale-105">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 transition-transform group-hover:translate-x-0.5">
                       <Play className="h-5 w-5 fill-current ml-0.5" />
                     </div>
                   </button>
 
-                  {/* Online Row: Duel 1v1 + Mabar */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onMouseEnter={() => audioEngine.playHover()}
@@ -834,14 +828,16 @@ export default function GameShell() {
                         setMultiplayerTab("duel");
                         setMultiplayerHubOpen(true);
                       }}
-                      className="group flex items-center gap-3 rounded-2xl border border-amber-400/35 bg-[#081529]/82 px-3.5 py-3 text-left backdrop-blur-md hover:border-amber-400/80 hover:bg-amber-400/12 transition-all cursor-pointer"
+                      className="group flex items-center gap-3 rounded-2xl border border-[#0E2A3B]/12 bg-white/92 px-4 py-3.5 text-left text-[#0E2A3B] shadow-xs transition-all duration-200 hover:border-[#0EA5A4] hover:bg-white hover:-translate-y-0.5 cursor-pointer backdrop-blur-xs"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/15 text-amber-300">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F7F7] text-[#0EA5A4]">
                         <Swords className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-white">Duel 1v1</div>
-                        <div className="text-[11px] text-amber-200/80 truncate">6.000 HP</div>
+                        <div className="font-display text-sm font-bold">Duel 1v1</div>
+                        <div className="text-[11px] font-medium text-[#567082]">
+                          Adu 6.000 HP
+                        </div>
                       </div>
                     </button>
 
@@ -854,196 +850,103 @@ export default function GameShell() {
                         setMultiplayerTab("party");
                         setMultiplayerHubOpen(true);
                       }}
-                      className="group flex items-center gap-3 rounded-2xl border border-teal-400/35 bg-[#081529]/82 px-3.5 py-3 text-left backdrop-blur-md hover:border-teal-400/80 hover:bg-teal-400/12 transition-all cursor-pointer"
+                      className="group flex items-center gap-3 rounded-2xl border border-[#0E2A3B]/12 bg-white/92 px-4 py-3.5 text-left text-[#0E2A3B] shadow-xs transition-all duration-200 hover:border-[#F59E0B] hover:bg-white hover:-translate-y-0.5 cursor-pointer backdrop-blur-xs"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-400/30 bg-teal-400/15 text-teal-300">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#D97706]">
                         <Users className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-white">Mabar</div>
-                        <div className="text-[11px] text-teal-200/80 truncate">2–8 + Chat</div>
+                        <div className="font-display text-sm font-bold">Mabar</div>
+                        <div className="text-[11px] font-medium text-[#567082]">
+                          2–8 teman
+                        </div>
                       </div>
                     </button>
                   </div>
                 </div>
 
-                {/* Compact Interactive Bar: Pilih Peta (Real Map!) / Mode / Pengaturan */}
-                <div className="grid grid-cols-3 gap-2 pt-1">
+                {/* Quiet Settings Link */}
+                <div>
                   <button
                     type="button"
-                    onMouseEnter={() => audioEngine.playHover()}
-                    onClick={() => {
-                      audioEngine.unlock();
-                      audioEngine.playClick();
-                      setMapPickerOpen(true);
-                    }}
-                    className="flex flex-col items-start justify-between rounded-xl border border-sky-400/25 bg-[#071124]/78 p-3 text-left backdrop-blur-md hover:border-sky-400/75 hover:bg-sky-500/12 transition-all cursor-pointer"
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <MapIcon className="h-4 w-4 text-sky-400" />
-                      <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Peta
-                      </div>
-                      <div className="font-display text-xs font-bold text-white truncate">
-                        {activeMapDef.shortName}
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onMouseEnter={() => audioEngine.playHover()}
-                    onClick={() => {
-                      audioEngine.unlock();
-                      audioEngine.playClick();
-                      setDrawer("mode");
-                    }}
-                    className="flex flex-col items-start justify-between rounded-xl border border-white/12 bg-[#071124]/78 p-3 text-left backdrop-blur-md hover:border-sky-400/55 hover:bg-white/[0.08] transition-all cursor-pointer"
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <Compass className="h-4 w-4 text-amber-300" />
-                      <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Mode
-                      </div>
-                      <div className="font-display text-xs font-bold text-white truncate">
-                        {activeModeDef.name}
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onMouseEnter={() => audioEngine.playHover()}
                     onClick={() => {
                       audioEngine.unlock();
                       audioEngine.playClick();
                       setDrawer("settings");
                     }}
-                    className="flex flex-col items-start justify-between rounded-xl border border-white/12 bg-[#071124]/78 p-3 text-left backdrop-blur-md hover:border-sky-400/55 hover:bg-white/[0.08] transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#314E60] hover:text-[#0E2A3B] cursor-pointer"
                   >
-                    <div className="flex w-full items-center justify-between">
-                      <Sliders className="h-4 w-4 text-teal-300" />
-                      <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Audio
-                      </div>
-                      <div className="font-display text-xs font-bold text-white">
-                        Pengaturan
-                      </div>
-                    </div>
+                    <Sliders className="h-3.5 w-3.5" />
+                    <span>Pengaturan Audio & Kontrol</span>
                   </button>
                 </div>
               </motion.div>
 
-              {/* RIGHT COLUMN: Hero Live 3D Sulut Voxel Character above glowing Earth horizon */}
+              {/* RIGHT: Clean New 3D Voxel Character Showcase */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.92 }}
+                initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.1, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col items-center justify-center pb-4"
+                transition={{ delay: 0.06, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col items-center justify-center"
               >
-                <div className="relative flex flex-col items-center">
-                  {/* Floating Name & Character Tag */}
-                  <div className="mb-1 flex items-center gap-2 rounded-full border border-sky-400/35 bg-[#071124]/82 px-4 py-1 backdrop-blur-md shadow-[0_0_20px_rgba(56,189,248,0.18)]">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
-                    <span className="font-display text-xs font-bold text-white">
-                      {user ? user.username : "Petualang Tamu"}
-                    </span>
-                    <span className="text-[10px] font-mono text-sky-300">
-                      · {charMeta.name}
-                    </span>
-                  </div>
+                <Avatar3DStage
+                  config={draftAvatar}
+                  animation={draftAvatar.pose ?? 0}
+                  interactive
+                  className="h-64 w-64 sm:h-80 sm:w-80 lg:h-[360px] lg:w-[360px]"
+                />
 
-                  {/* Interactive 3D Sulut Voxel Character Stage */}
-                  <Avatar3DStage
-                    config={draftAvatar}
-                    interactive
-                    className="h-72 w-72 sm:h-80 sm:w-80 lg:h-[385px] lg:w-[385px]"
-                  />
-
-                  <button
-                    type="button"
-                    onMouseEnter={() => audioEngine.playHover()}
-                    onClick={() => {
-                      audioEngine.unlock();
-                      audioEngine.playClick();
-                      setAuthModalTab("avatar");
-                      setAuthModalOpen(true);
-                    }}
-                    className="-mt-2 flex items-center gap-2 rounded-xl border border-sky-400/40 bg-[#071124]/88 px-4 py-2 font-display text-xs font-bold text-sky-200 backdrop-blur-md shadow-[0_0_20px_rgba(56,189,248,0.2)] hover:bg-sky-500/20 hover:text-white transition-all cursor-pointer"
-                  >
-                    <Palette className="h-4 w-4 text-sky-400" />
-                    <span>Edit Karakter 3D</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onMouseEnter={() => audioEngine.playHover()}
+                  onClick={() => {
+                    audioEngine.unlock();
+                    audioEngine.playClick();
+                    setAuthModalTab("avatar");
+                    setAuthModalOpen(true);
+                  }}
+                  className="-mt-2 flex items-center gap-2 rounded-full border border-[#0E2A3B]/15 bg-white/92 px-4 py-2 text-xs font-bold text-[#0E2A3B] shadow-xs hover:bg-white transition-colors cursor-pointer backdrop-blur-xs"
+                >
+                  <Palette className="h-3.5 w-3.5 text-[#FF5A36]" />
+                  <span>Ganti Karakter</span>
+                </button>
               </motion.div>
             </div>
 
-            {/* Quiet Bottom Telemetry Bar */}
-            <footer className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 sm:px-10 lg:px-14 pb-4 text-[11px] text-slate-300/85">
-              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#050C1B]/72 px-3 py-1 font-mono backdrop-blur-sm">
-                {user ? (
-                  <>
-                    <span>
-                      REKOR <strong className="text-amber-300">{user.bestScore.toLocaleString("id-ID")}</strong>
-                    </span>
-                    <span>·</span>
-                    <span>{user.duelWins} MENANG DUEL</span>
-                  </>
-                ) : stats.bestScore > 0 ? (
-                  <>
-                    <span>
-                      REKOR LOKAL <strong className="text-amber-300">{stats.bestScore.toLocaleString("id-ID")}</strong>
-                    </span>
-                    <span>·</span>
-                    <span>{stats.gamesPlayed} SESI</span>
-                  </>
-                ) : (
-                  <span>PEKS · KABASARAN · PALA — SULUT VOXEL 3D</span>
-                )}
-              </div>
-              <span className="rounded-xl border border-white/10 bg-[#050C1B]/72 px-3 py-1 font-mono text-[10px] backdrop-blur-sm">
-                KakiGatal · 9 Peta Indonesia termasuk Sulut & Manado
+            {/* Minimal Footer */}
+            <footer className="relative z-20 flex items-center justify-between px-5 sm:px-10 lg:px-14 pb-4 text-[11px] font-medium text-[#314E60]">
+              <span>
+                {user
+                  ? `Rekor terbaik: ${user.bestScore.toLocaleString("id-ID")} pts`
+                  : stats.bestScore > 0
+                  ? `Rekor lokal: ${stats.bestScore.toLocaleString("id-ID")} pts`
+                  : "Google Street View Indonesia"}
               </span>
+              <span className="hidden sm:inline">9 Peta Nusantara · Sulut & Manado</span>
             </footer>
 
-            {/* SLIDE-OVER DRAWER (Mode / Settings) */}
+            {/* Settings Slide-Over Drawer */}
             <AnimatePresence>
-              {drawer !== "none" && (
+              {drawer === "settings" && (
                 <>
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     onClick={() => setDrawer("none")}
-                    className="fixed inset-0 z-40 bg-[#030714]/65 backdrop-blur-sm"
+                    className="fixed inset-0 z-40 bg-[#0E2A3B]/45 backdrop-blur-xs"
                   />
                   <motion.aside
                     initial={{ x: "100%" }}
                     animate={{ x: 0 }}
                     exit={{ x: "100%" }}
-                    transition={{ type: "spring", stiffness: 340, damping: 32 }}
-                    className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-sky-400/25 bg-[#071124]/98 text-slate-100 shadow-2xl"
+                    transition={{ type: "spring", stiffness: 360, damping: 34 }}
+                    className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-[#0E2A3B]/12 bg-[#FAF6EE] shadow-2xl"
                   >
-                    <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                      <div>
-                        <h2 className="font-display text-xl font-bold text-white">
-                          {drawer === "mode" ? "Mode Permainan" : "Pengaturan & Kontrol"}
-                        </h2>
-                        <p className="text-xs text-slate-400">
-                          {drawer === "mode"
-                            ? "Default Klasik seperti GeoGuessr asli"
-                            : "Atur musik latar Nusantara & efek suara"}
-                        </p>
-                      </div>
+                    <div className="flex items-center justify-between border-b border-[#0E2A3B]/10 bg-white px-5 py-4">
+                      <h2 className="font-display text-lg font-bold text-[#0E2A3B]">
+                        Pengaturan & Kontrol
+                      </h2>
                       <button
                         type="button"
                         onClick={() => {
@@ -1051,149 +954,106 @@ export default function GameShell() {
                           setDrawer("none");
                         }}
                         aria-label="Tutup panel"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-white/5 text-slate-300 hover:bg-white/15 cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#0E2A3B]/12 bg-[#FAF6EE] hover:bg-[#EFE8DA] cursor-pointer"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-5 space-y-3">
-                      {drawer === "mode" &&
-                        (["classic", "blitz", "nmpz"] as GameMode[]).map((mId) => {
-                          const def = MODE_DEFINITIONS[mId];
-                          const selected = mode === mId;
-                          return (
+                    <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                      <div className="rounded-2xl border border-[#0E2A3B]/10 bg-white p-4 space-y-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2 text-xs font-bold">
+                              <Music className="h-4 w-4 text-[#0EA5A4]" />
+                              <span>Musik Latar (BGM)</span>
+                            </div>
                             <button
-                              key={mId}
                               type="button"
-                              onMouseEnter={() => audioEngine.playHover()}
-                              onClick={() => {
-                                audioEngine.playClick();
-                                setMode(mId);
-                                setDrawer("none");
-                              }}
-                              className={`flex w-full flex-col gap-1 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
-                                selected
-                                  ? "border-sky-400 bg-sky-500/20 text-white shadow-[0_0_18px_rgba(56,189,248,0.2)]"
-                                  : "border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/25"
+                              onClick={() =>
+                                updateAudio({ bgmEnabled: !audioSettings.bgmEnabled })
+                              }
+                              className={`rounded-lg px-2.5 py-0.5 font-mono text-[10px] font-bold cursor-pointer ${
+                                audioSettings.bgmEnabled
+                                  ? "bg-[#10B981] text-white"
+                                  : "bg-[#EFE9DD] text-[#64748B]"
                               }`}
                             >
-                              <div className="flex items-center justify-between">
-                                <span className="font-display text-base font-bold">
-                                  {def.name}
-                                </span>
-                                <span
-                                  className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold ${
-                                    selected
-                                      ? "bg-sky-400 text-[#041022]"
-                                      : "bg-white/10 text-slate-300"
-                                  }`}
-                                >
-                                  {def.tag}
-                                </span>
-                              </div>
-                              <p className="text-xs text-slate-300">{def.desc}</p>
+                              {audioSettings.bgmEnabled ? "AKTIF" : "MATI"}
                             </button>
-                          );
-                        })}
-
-                      {drawer === "settings" && (
-                        <div className="space-y-4">
-                          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-4">
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-xs font-bold">
-                                  <Music className="h-4 w-4 text-sky-400" />
-                                  <span>Musik Latar (BGM)</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateAudio({ bgmEnabled: !audioSettings.bgmEnabled })
-                                  }
-                                  className={`rounded-lg px-2.5 py-0.5 font-mono text-[10px] font-bold cursor-pointer ${
-                                    audioSettings.bgmEnabled
-                                      ? "bg-emerald-500 text-[#041022]"
-                                      : "bg-white/10 text-slate-400"
-                                  }`}
-                                >
-                                  {audioSettings.bgmEnabled ? "AKTIF" : "MATI"}
-                                </button>
-                              </div>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                value={Math.round(audioSettings.bgmVolume * 100)}
-                                disabled={!audioSettings.bgmEnabled}
-                                onChange={(e) =>
-                                  updateAudio({ bgmVolume: Number(e.target.value) / 100 })
-                                }
-                                className="jn-slider w-full"
-                              />
-                            </div>
-
-                            <div className="space-y-2 border-t border-white/10 pt-4">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-xs font-bold">
-                                  <Volume2 className="h-4 w-4 text-amber-300" />
-                                  <span>Efek Suara (SFX)</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateAudio({ sfxEnabled: !audioSettings.sfxEnabled })
-                                  }
-                                  className={`rounded-lg px-2.5 py-0.5 font-mono text-[10px] font-bold cursor-pointer ${
-                                    audioSettings.sfxEnabled
-                                      ? "bg-emerald-500 text-[#041022]"
-                                      : "bg-white/10 text-slate-400"
-                                  }`}
-                                >
-                                  {audioSettings.sfxEnabled ? "AKTIF" : "MATI"}
-                                </button>
-                              </div>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                value={Math.round(audioSettings.sfxVolume * 100)}
-                                disabled={!audioSettings.sfxEnabled}
-                                onChange={(e) =>
-                                  updateAudio({ sfxVolume: Number(e.target.value) / 100 })
-                                }
-                                onMouseUp={() => audioEngine.playPinDrop()}
-                                onTouchEnd={() => audioEngine.playPinDrop()}
-                                className="jn-slider w-full"
-                              />
-                            </div>
                           </div>
-
-                          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
-                            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                              Kontrol Bermain
-                            </div>
-                            {[
-                              ["Klik Jalan", "Melangkah maju di Google Street View"],
-                              ["Klik Peta Pojok", "Buka peta lebar di tengah layar"],
-                              ["W / S / ↑ / ↓", "Maju & mundur cepat"],
-                              ["Space", "Kunci tebakan / lanjut ronde"],
-                              ["R", "Kembali ke titik awal ronde"],
-                              ["Esc", "Tutup peta / jeda"],
-                            ].map(([k, d]) => (
-                              <div
-                                key={k}
-                                className="flex items-center justify-between text-xs text-slate-300"
-                              >
-                                <span>{d}</span>
-                                <kbd className="rounded-md border border-white/15 bg-white/8 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300">
-                                  {k}
-                                </kbd>
-                              </div>
-                            ))}
-                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={Math.round(audioSettings.bgmVolume * 100)}
+                            disabled={!audioSettings.bgmEnabled}
+                            onChange={(e) =>
+                              updateAudio({ bgmVolume: Number(e.target.value) / 100 })
+                            }
+                            className="jn-slider w-full"
+                          />
                         </div>
-                      )}
+
+                        <div className="space-y-2 border-t border-[#0E2A3B]/8 pt-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2 text-xs font-bold">
+                              <Volume2 className="h-4 w-4 text-[#FF5A36]" />
+                              <span>Efek Suara (SFX)</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateAudio({ sfxEnabled: !audioSettings.sfxEnabled })
+                              }
+                              className={`rounded-lg px-2.5 py-0.5 font-mono text-[10px] font-bold cursor-pointer ${
+                                audioSettings.sfxEnabled
+                                  ? "bg-[#10B981] text-white"
+                                  : "bg-[#EFE9DD] text-[#64748B]"
+                              }`}
+                            >
+                              {audioSettings.sfxEnabled ? "AKTIF" : "MATI"}
+                            </button>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={Math.round(audioSettings.sfxVolume * 100)}
+                            disabled={!audioSettings.sfxEnabled}
+                            onChange={(e) =>
+                              updateAudio({ sfxVolume: Number(e.target.value) / 100 })
+                            }
+                            onMouseUp={() => audioEngine.playPinDrop()}
+                            onTouchEnd={() => audioEngine.playPinDrop()}
+                            className="jn-slider w-full"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-[#0E2A3B]/10 bg-white p-4 space-y-2">
+                        <div className="text-xs font-bold text-[#0E2A3B] mb-2">
+                          Pintasan Keyboard
+                        </div>
+                        {[
+                          ["Klik Jalan", "Melangkah maju"],
+                          ["Geser Layar", "Putar kamera 360°"],
+                          ["W / S / ↑ / ↓", "Maju & mundur"],
+                          ["Space", "Kunci tebakan / lanjut"],
+                          ["R", "Kembali ke titik awal"],
+                          ["Esc", "Menu jeda"],
+                        ].map(([k, d]) => (
+                          <div
+                            key={k}
+                            className="flex items-center justify-between text-xs text-[#4A6475]"
+                          >
+                            <span>{d}</span>
+                            <kbd className="rounded-md border border-[#0E2A3B]/15 bg-[#FAF6EE] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0E2A3B]">
+                              {k}
+                            </kbd>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </motion.aside>
                 </>
@@ -1202,55 +1062,196 @@ export default function GameShell() {
           </motion.section>
         )}
 
-        {/* ==================== 2. SMOOTH ORBITAL DROP LOADING SCREEN ==================== */}
+        {/* ==================== 1B. POST-MODE MAP & RULE SELECTION ==================== */}
+        {phase === "setup" && (
+          <motion.section
+            key="setup"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            className="kg-topo-bg flex min-h-[100dvh] w-full flex-col bg-[#FAF6EE] text-[#0E2A3B]"
+          >
+            {/* Clean Header */}
+            <header className="flex items-center justify-between border-b border-[#0E2A3B]/10 bg-white/90 px-5 sm:px-10 py-4 backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playClick();
+                  setPhase("lobby");
+                }}
+                className="flex items-center gap-2 rounded-xl border border-[#0E2A3B]/12 bg-[#FAF6EE] px-3.5 py-2 text-xs font-bold text-[#0E2A3B] hover:bg-[#EFE8DA] cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Kembali</span>
+              </button>
+
+              <div className="font-display text-base font-bold text-[#0E2A3B]">
+                Main Solo · Pilih Peta
+              </div>
+
+              <AudioControls />
+            </header>
+
+            <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-between gap-6 px-5 sm:px-8 py-6">
+              <div className="space-y-6">
+                {/* Rule Selector */}
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-[#4A6475]">Aturan Permainan</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["classic", "blitz", "nmpz"] as GameMode[]).map((mId) => {
+                      const def = MODE_DEFINITIONS[mId];
+                      const active = mode === mId;
+                      return (
+                        <button
+                          key={mId}
+                          type="button"
+                          onClick={() => {
+                            audioEngine.playClick();
+                            setMode(mId);
+                          }}
+                          className={`rounded-xl border px-3.5 py-3 text-left transition-all cursor-pointer ${
+                            active
+                              ? "border-[#0EA5A4] bg-[#0EA5A4] text-white shadow-xs"
+                              : "border-[#0E2A3B]/12 bg-white text-[#0E2A3B] hover:border-[#0E2A3B]/30"
+                          }`}
+                        >
+                          <div className="font-display text-sm font-bold">{def.name}</div>
+                          <div
+                            className={`mt-0.5 text-[11px] line-clamp-1 ${
+                              active ? "text-white/90" : "text-[#567082]"
+                            }`}
+                          >
+                            {mId === "classic"
+                              ? "Bebas jalan & zoom"
+                              : mId === "blitz"
+                              ? "60 detik per ronde"
+                              : "Kamera terkunci"}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Map Region Grid */}
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-[#4A6475]">Pilih Peta Wilayah</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {MAP_ORDER.map((id) => {
+                      const def = MAP_DEFINITIONS[id];
+                      const active = mapId === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onMouseEnter={() => audioEngine.playHover()}
+                          onClick={() => {
+                            audioEngine.playClick();
+                            setMapId(id);
+                          }}
+                          className={`flex items-start justify-between gap-2 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                            active
+                              ? "border-[#FF5A36] bg-[#FFF4F1] shadow-xs ring-1 ring-[#FF5A36]"
+                              : "border-[#0E2A3B]/12 bg-white hover:border-[#0E2A3B]/30"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display text-sm font-bold text-[#0E2A3B]">
+                                {def.name}
+                              </span>
+                              {def.badge && (
+                                <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309]">
+                                  {def.badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs text-[#567082] line-clamp-1">
+                              {def.tagline}
+                            </p>
+                          </div>
+                          {active && (
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A36] text-white mt-0.5">
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean Bottom Start Bar */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-[#0E2A3B]/10 bg-white p-4 shadow-xs">
+                <div>
+                  <div className="font-display text-sm font-bold text-[#0E2A3B]">
+                    {activeMapDef.name}
+                  </div>
+                  <div className="text-xs text-[#567082]">
+                    5 Ronde · Mode {activeModeDef.name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => startSoloGame(mapId)}
+                  className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#FF5A36] px-7 py-3.5 font-display text-sm font-bold text-white shadow-sm hover:bg-[#F04E2B] cursor-pointer"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Mulai Main</span>
+                </button>
+              </div>
+            </div>
+          </motion.section>
+        )}
+
+        {/* ==================== 2. VIBRANT LOADING SCREEN ==================== */}
         {phase === "loading" && (
           <motion.section
             key="loading"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center px-6 text-center"
+            className="kg-topo-bg flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[#FAF6EE] px-6 text-center text-[#0E2A3B]"
           >
-            <SpaceEarthBackdrop />
-            <div className="relative z-10">
-              {loadError ? (
-                <div className="max-w-sm space-y-4 rounded-3xl border border-rose-400/35 bg-[#071124]/92 p-6 backdrop-blur-md">
-                  <p className="text-sm font-semibold text-rose-200">{loadError}</p>
-                  <div className="flex items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => fetchFreshRound(roundNumber, mapId)}
-                      className="flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-[#041022] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Coba Lagi</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={goToLobby}
-                      className="rounded-xl border border-white/15 bg-white/8 px-4 py-2.5 text-xs font-bold text-white cursor-pointer"
-                    >
-                      Menu Utama
-                    </button>
-                  </div>
+            {loadError ? (
+              <div className="max-w-sm space-y-4 rounded-3xl border-[3px] border-[#0E2A3B] bg-white p-6 shadow-[0_8px_0_#0E2A3B]">
+                <p className="text-sm font-bold text-[#B91C1C]">{loadError}</p>
+                <div className="flex items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => fetchFreshRound(roundNumber, mapId)}
+                    className="flex items-center gap-2 rounded-xl border-2 border-[#0E2A3B] bg-[#FF5A36] px-4 py-2.5 text-xs font-black text-white shadow-[0_3px_0_#0E2A3B] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Coba Lagi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToLobby}
+                    className="rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE] px-4 py-2.5 text-xs font-black text-[#0E2A3B] cursor-pointer"
+                  >
+                    Menu Utama
+                  </button>
                 </div>
-              ) : (
-                <div className="w-72 space-y-4 rounded-3xl border border-sky-400/30 bg-[#071124]/88 p-6 backdrop-blur-md shadow-[0_0_40px_rgba(56,189,248,0.2)]">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-400/40 bg-sky-500/20 text-sky-300 animate-pulse">
-                    <Compass className="h-6 w-6 animate-spin" style={{ animationDuration: "3s" }} />
-                  </div>
-                  <div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-sky-300">
-                    Ronde {roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.shortName}
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div className="jn-indeterminate-bar h-full w-1/3 bg-sky-400" />
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    Mendarat di jalanan Google Street View...
-                  </p>
+              </div>
+            ) : (
+              <div className="w-72 space-y-4 rounded-3xl border-[3px] border-[#0E2A3B] bg-white p-6 shadow-[0_8px_0_#0E2A3B]">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#0E2A3B] bg-[#FFB800] animate-bounce">
+                  <Compass className="h-6 w-6 text-[#0E2A3B]" />
                 </div>
-              )}
-            </div>
+                <div className="font-mono text-[11px] font-black uppercase tracking-[0.18em] text-[#0EA5A4]">
+                  Ronde {roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.shortName}
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full border-2 border-[#0E2A3B] bg-[#FAF6EE]">
+                  <div className="jn-indeterminate-bar h-full w-1/3 bg-[#FF5A36]" />
+                </div>
+                <p className="text-xs font-bold text-[#4A6475]">
+                  Menyiapkan jalanan Google Street View...
+                </p>
+              </div>
+            )}
           </motion.section>
         )}
 
@@ -1258,12 +1259,13 @@ export default function GameShell() {
         {phase === "playing" && currentRound && (
           <motion.section
             key={`play-${roundNumber}`}
-            initial={{ opacity: 0, scale: 1.03 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="relative h-[100dvh] w-full overflow-hidden bg-[#050B18]"
+            transition={{ duration: 0.2 }}
+            className="relative h-[100dvh] w-full overflow-hidden bg-[#0E2A3B]"
           >
+            {/* Kinetic Round Broadcast Stinger */}
             <RoundStingerOverlay
               visible={showRoundStinger}
               roundNumber={roundNumber}
@@ -1272,6 +1274,7 @@ export default function GameShell() {
               subtitle={`Mode ${activeModeDef.name}`}
             />
 
+            {/* Full-bleed Google Street View with Google Maps-style Road Cursor & Chevrons */}
             <PanoramaViewer
               ref={viewerRef}
               panoId={activePanoId}
@@ -1287,50 +1290,50 @@ export default function GameShell() {
               onStep={(token) => handleStep(token, false)}
             />
 
-            {/* TOP-CENTER: Compass (cleanly below top row on mobile) */}
+            {/* TOP-CENTER: High-contrast Compass (separated cleanly below top row on mobile) */}
             <div className="pointer-events-none fixed left-1/2 top-[60px] md:top-3 z-30 -translate-x-1/2">
               <CompassBar headingDeg={compassDeg} />
             </div>
 
-            {/* TOP BAR: Sleek Space-Ozone Status HUD */}
+            {/* TOP BAR: Tactile Sunlit Status Pill + Audio + Pause */}
             <div className="fixed inset-x-3 top-3 md:inset-x-auto md:right-4 md:top-3.5 z-30 flex items-center justify-between md:justify-end gap-2 md:gap-1.5">
-              <div className="flex items-center gap-2.5 rounded-2xl border border-sky-400/30 bg-[#071124]/88 px-3 py-1.5 backdrop-blur-md shadow-xl">
+              <div className="flex items-center gap-2.5 rounded-2xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 px-3 py-1.5 shadow-[0_4px_0_#0E2A3B]">
                 <AvatarPortrait config={draftAvatar} size={24} className="hidden sm:flex" />
-                <div className="hidden sm:block font-display text-xs font-bold text-sky-300">
+                <div className="hidden sm:block font-display text-xs font-black text-[#0EA5A4]">
                   {activeMapDef.shortName}
                 </div>
-                <div className="hidden sm:block h-3.5 w-[1px] bg-white/15" />
+                <div className="hidden sm:block h-3.5 w-[1.5px] bg-[#0E2A3B]/15" />
                 <div className="flex items-baseline gap-1">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">R</span>
-                  <span className="font-mono text-xs font-bold text-white">
+                  <span className="text-[10px] font-extrabold uppercase text-[#4A6475]">R</span>
+                  <span className="font-mono text-xs font-black text-[#0E2A3B]">
                     {roundNumber}/{TOTAL_ROUNDS}
                   </span>
                 </div>
-                <div className="h-3.5 w-[1px] bg-white/15" />
+                <div className="h-3.5 w-[1.5px] bg-[#0E2A3B]/15" />
                 <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-xs font-bold text-amber-300">
+                  <span className="font-mono text-xs font-black text-[#FF5A36]">
                     {totalScore.toLocaleString("id-ID")}
                   </span>
-                  <span className="text-[10px] text-slate-400">pts</span>
+                  <span className="text-[10px] font-bold text-[#4A6475]">pts</span>
                 </div>
 
                 {hotStreak >= 2 && (
-                  <div className="hidden sm:flex items-center gap-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                    <Flame className="h-3 w-3" />
+                  <div className="hidden sm:flex items-center gap-0.5 rounded-md bg-[#FFB800] px-1.5 py-0.5 font-mono text-[10px] font-black text-[#0E2A3B]">
+                    <Flame className="h-3 w-3 text-[#FF5A36]" />
                     <span>{hotStreak}x</span>
                   </div>
                 )}
 
                 {mode === "blitz" && (
                   <>
-                    <div className="h-3.5 w-[1px] bg-white/15" />
+                    <div className="h-3.5 w-[1.5px] bg-[#0E2A3B]/15" />
                     <span
-                      className={`font-mono text-xs font-bold ${
+                      className={`font-mono text-xs font-black ${
                         secondsLeft <= 10
-                          ? "text-rose-400 animate-pulse"
+                          ? "text-[#FF5A36] animate-pulse"
                           : secondsLeft <= 25
-                          ? "text-amber-300"
-                          : "text-white"
+                          ? "text-[#D97706]"
+                          : "text-[#0E2A3B]"
                       }`}
                     >
                       {formatTimer(secondsLeft)}
@@ -1349,14 +1352,14 @@ export default function GameShell() {
                   }}
                   title="Jeda (Esc)"
                   aria-label="Jeda permainan"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/25 bg-[#071124]/85 text-slate-100 backdrop-blur-md hover:border-sky-400/70 hover:bg-sky-500/20 cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
                 >
-                  <Pause className="h-4 w-4" />
+                  <Pause className="h-4 w-4" strokeWidth={2.5} />
                 </button>
               </div>
             </div>
 
-            {/* BOTTOM-LEFT: Minimal Camera Controls */}
+            {/* BOTTOM-LEFT: Minimal Tactile Camera Controls */}
             {mode !== "nmpz" && (
               <div className="fixed left-3 sm:left-4 bottom-20 md:bottom-4 z-20 flex flex-col items-center gap-1.5">
                 <button
@@ -1367,9 +1370,9 @@ export default function GameShell() {
                   }}
                   title="Perbesar (+)"
                   aria-label="Perbesar kamera"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#071124]/85 text-white backdrop-blur-md hover:bg-sky-500 hover:text-[#041022] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/92 text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" strokeWidth={2.6} />
                 </button>
                 <button
                   type="button"
@@ -1379,9 +1382,9 @@ export default function GameShell() {
                   }}
                   title="Perkecil (-)"
                   aria-label="Perkecil kamera"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#071124]/85 text-white backdrop-blur-md hover:bg-sky-500 hover:text-[#041022] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/92 text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
                 >
-                  <Minus className="h-4 w-4" />
+                  <Minus className="h-4 w-4" strokeWidth={2.6} />
                 </button>
                 <button
                   type="button"
@@ -1391,9 +1394,9 @@ export default function GameShell() {
                   }}
                   title="Reset arah kamera"
                   aria-label="Reset arah kamera"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#071124]/85 text-white backdrop-blur-md hover:bg-sky-500 hover:text-[#041022] cursor-pointer"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/92 text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
                 {stepCount > 0 && (
                   <button
@@ -1401,15 +1404,15 @@ export default function GameShell() {
                     onClick={handleReturnToStart}
                     title="Kembali ke titik awal ronde (R)"
                     aria-label="Kembali ke titik awal ronde"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/50 bg-amber-400 text-[#041022] shadow-lg hover:bg-amber-300 cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FF5A36] text-white shadow-[0_3px_0_#0E2A3B] hover:bg-[#FF6B4A] active:translate-y-[1px] cursor-pointer"
                   >
-                    <Flag className="h-3.5 w-3.5" />
+                    <Flag className="h-3.5 w-3.5" strokeWidth={2.5} />
                   </button>
                 )}
               </div>
             )}
 
-            {/* BOTTOM-RIGHT -> WIDE CENTERED POPUP ON CLICK */}
+            {/* BOTTOM-RIGHT: Compact Google Maps Minimap */}
             <IndonesiaGuessMap
               mapId={mapId}
               guess={guess}
@@ -1436,38 +1439,40 @@ export default function GameShell() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-[#030714]/75 p-4 backdrop-blur-md"
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2A3B]/72 p-4 backdrop-blur-[2px]"
                 >
                   <motion.div
-                    initial={{ scale: 0.94, opacity: 0 }}
+                    initial={{ scale: 0.92, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.95, opacity: 0 }}
-                    className="w-full max-w-sm rounded-3xl border border-sky-400/30 bg-[#071124]/96 p-6 text-white shadow-2xl space-y-4"
+                    exit={{ scale: 0.94, opacity: 0 }}
+                    className="w-full max-w-sm rounded-3xl border-[3px] border-[#0E2A3B] bg-[#FAF6EE] p-6 text-[#0E2A3B] shadow-[0_10px_0_#0E2A3B] space-y-4"
                   >
                     <div className="flex items-center justify-between">
                       <div>
-                        <h3 className="font-display text-2xl font-bold">Jeda</h3>
-                        <p className="font-mono text-[11px] text-sky-300">
+                        <h3 className="font-display text-2xl font-black">Jeda</h3>
+                        <p className="font-mono text-[11px] font-bold text-[#4A6475]">
                           {activeMapDef.name} · Ronde {roundNumber}/{TOTAL_ROUNDS}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setPaused(false)}
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/8 cursor-pointer"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-white cursor-pointer"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </div>
 
-                    <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <div className="space-y-3 rounded-2xl border-2 border-[#0E2A3B]/15 bg-white p-4">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs font-bold">
                           <span>Musik Latar (BGM)</span>
                           <button
                             type="button"
-                            onClick={() => updateAudio({ bgmEnabled: !audioSettings.bgmEnabled })}
-                            className="font-mono text-[11px] text-sky-300 cursor-pointer"
+                            onClick={() =>
+                              updateAudio({ bgmEnabled: !audioSettings.bgmEnabled })
+                            }
+                            className="font-mono text-[11px] font-black text-[#0EA5A4] cursor-pointer"
                           >
                             {audioSettings.bgmEnabled ? "ON" : "OFF"}
                           </button>
@@ -1478,7 +1483,9 @@ export default function GameShell() {
                           max={100}
                           value={Math.round(audioSettings.bgmVolume * 100)}
                           disabled={!audioSettings.bgmEnabled}
-                          onChange={(e) => updateAudio({ bgmVolume: Number(e.target.value) / 100 })}
+                          onChange={(e) =>
+                            updateAudio({ bgmVolume: Number(e.target.value) / 100 })
+                          }
                           className="jn-slider w-full"
                         />
                       </div>
@@ -1487,8 +1494,10 @@ export default function GameShell() {
                           <span>Efek Suara (SFX)</span>
                           <button
                             type="button"
-                            onClick={() => updateAudio({ sfxEnabled: !audioSettings.sfxEnabled })}
-                            className="font-mono text-[11px] text-amber-300 cursor-pointer"
+                            onClick={() =>
+                              updateAudio({ sfxEnabled: !audioSettings.sfxEnabled })
+                            }
+                            className="font-mono text-[11px] font-black text-[#FF5A36] cursor-pointer"
                           >
                             {audioSettings.sfxEnabled ? "ON" : "OFF"}
                           </button>
@@ -1499,7 +1508,9 @@ export default function GameShell() {
                           max={100}
                           value={Math.round(audioSettings.sfxVolume * 100)}
                           disabled={!audioSettings.sfxEnabled}
-                          onChange={(e) => updateAudio({ sfxVolume: Number(e.target.value) / 100 })}
+                          onChange={(e) =>
+                            updateAudio({ sfxVolume: Number(e.target.value) / 100 })
+                          }
                           className="jn-slider w-full"
                         />
                       </div>
@@ -1512,14 +1523,14 @@ export default function GameShell() {
                           audioEngine.playClick();
                           setPaused(false);
                         }}
-                        className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 py-3 font-display text-sm font-bold text-[#041022] cursor-pointer"
+                        className="w-full rounded-2xl border-2 border-[#0E2A3B] bg-[#10B981] py-3 font-display text-sm font-black text-white shadow-[0_4px_0_#0E2A3B] hover:bg-[#059669] cursor-pointer"
                       >
                         Lanjutkan Permainan
                       </button>
                       <button
                         type="button"
                         onClick={goToLobby}
-                        className="w-full rounded-xl border border-white/15 bg-white/6 py-2.5 font-display text-sm font-bold text-slate-200 hover:bg-white/12 cursor-pointer"
+                        className="w-full rounded-2xl border-2 border-[#0E2A3B] bg-white py-2.5 font-display text-sm font-black text-[#0E2A3B] hover:bg-[#FFE8E0] cursor-pointer"
                       >
                         Keluar ke Menu Utama
                       </button>
@@ -1531,167 +1542,141 @@ export default function GameShell() {
           </motion.section>
         )}
 
-        {/* ==================== 4. FULL-BLEED OPEN MAP REVEAL (ZERO SPLIT CUTOFF!) ==================== */}
+        {/* ==================== 4. WIDE GEOGUESSR-STYLE SCORE REVEAL ==================== */}
         {phase === "reveal" && lastReveal && (
           <motion.section
             key={`reveal-${lastReveal.roundNumber}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="relative h-[100dvh] w-full overflow-hidden bg-[#050B18] text-white"
+            transition={{ duration: 0.25 }}
+            className="flex h-[100dvh] w-full flex-col bg-[#FAF6EE] text-[#0E2A3B]"
           >
             <ConfettiBurst active={lastReveal.score >= 4200} />
 
-            {/* 100% Full-Viewport Open Google Maps Reveal! */}
-            <ResultRevealMap
-              entries={[
-                {
-                  roundNumber: lastReveal.roundNumber,
-                  actual: {
-                    lat: lastReveal.actual.lat,
-                    lng: lastReveal.actual.lng,
-                    addressLabel: lastReveal.actual.addressLabel,
+            {/* Wide Open Google Maps Reveal (~78–80% of screen height) */}
+            <div className="relative flex-1 min-h-0 w-full">
+              <ResultRevealMap
+                entries={[
+                  {
+                    roundNumber: lastReveal.roundNumber,
+                    actual: {
+                      lat: lastReveal.actual.lat,
+                      lng: lastReveal.actual.lng,
+                      addressLabel: lastReveal.actual.addressLabel,
+                    },
+                    guess: lastReveal.guess,
+                    distanceLabel: lastReveal.distanceLabel,
+                    score: lastReveal.score,
                   },
-                  guess: lastReveal.guess,
-                  distanceLabel: lastReveal.distanceLabel,
-                  score: lastReveal.score,
-                },
-              ]}
-              className="h-full w-full"
-            />
+                ]}
+              />
 
-            {/* Top Floating Location Badge + Map Peek Toggle */}
-            <div className="fixed inset-x-3 sm:inset-x-5 top-3 sm:top-4 z-[500] flex items-start justify-between gap-2 pointer-events-none">
+              {/* Clean Floating Round & Location Pill */}
               <motion.div
-                initial={{ y: -18, opacity: 0 }}
+                initial={{ y: -10, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.3 }}
-                className="pointer-events-auto max-w-xl rounded-2xl border border-sky-400/35 bg-[#071124]/92 px-4 py-2.5 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.6)]"
+                transition={{ delay: 0.08, duration: 0.25 }}
+                className="pointer-events-none absolute left-4 top-4 z-[500] max-w-[calc(100vw-2rem)] rounded-xl border border-[#0E2A3B]/15 bg-white/95 px-3.5 py-2 shadow-md backdrop-blur-xs"
               >
-                <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                  <span>
-                    Ronde {lastReveal.roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.shortName}
-                  </span>
-                  {lastReveal.actual.shotYear && (
-                    <span className="text-slate-400">({lastReveal.actual.shotYear})</span>
-                  )}
+                <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#0EA5A4]">
+                  Ronde {lastReveal.roundNumber} / {TOTAL_ROUNDS} · {activeMapDef.shortName}
+                  {lastReveal.actual.shotYear ? ` · ${lastReveal.actual.shotYear}` : ""}
                 </div>
-                <div className="mt-0.5 font-display text-base sm:text-lg font-bold text-white">
+                <div className="font-display text-sm font-bold text-[#0E2A3B] truncate">
                   {lastReveal.actual.addressLabel}
                 </div>
               </motion.div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playClick();
-                  setRevealCardCollapsed((c) => !c);
-                }}
-                className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-[#071124]/90 px-3 py-2 text-xs font-bold text-sky-200 backdrop-blur-md shadow-xl hover:bg-sky-500/20 cursor-pointer"
-              >
-                {revealCardCollapsed ? (
-                  <>
-                    <Eye className="h-4 w-4" />
-                    <span className="hidden sm:inline">Tampilkan Skor</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="h-4 w-4" />
-                    <span className="hidden sm:inline">Lihat Peta Penuh</span>
-                  </>
-                )}
-              </button>
             </div>
 
-            {/* Bottom Floating Animated Score Card (Legible, Spacious, Never Cuts the Map!) */}
-            <AnimatePresence>
-              {!revealCardCollapsed && (
+            {/* Clean Compact GeoGuessr Bottom Result Bar */}
+            <motion.div
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              className="shrink-0 border-t border-[#0E2A3B]/12 bg-white"
+            >
+              {/* Crisp Animated Progress Bar Along Top Edge */}
+              <div className="h-1.5 w-full bg-[#EFE9DD]">
                 <motion.div
-                  initial={{ y: 48, opacity: 0, scale: 0.96 }}
-                  animate={{ y: 0, opacity: 1, scale: 1 }}
-                  exit={{ y: 40, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 280, damping: 24 }}
-                  className="fixed bottom-4 sm:bottom-6 left-1/2 z-[500] w-[94vw] max-w-2xl -translate-x-1/2 rounded-3xl border border-sky-400/35 bg-[#071124]/92 p-4 sm:p-5 backdrop-blur-md shadow-[0_24px_70px_rgba(0,0,0,0.75)] space-y-3.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3.5">
-                      <AvatarPortrait config={draftAvatar} size={48} />
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-mono text-3xl sm:text-4xl font-black text-white">
-                            +{animatedScore.toLocaleString("id-ID")}
-                          </span>
-                          <ScoreStampBadge
-                            label={lastReveal.grade.label}
-                            tier={lastReveal.grade.tier}
-                          />
-                        </div>
-                        <p className="mt-0.5 text-sm font-medium text-slate-300">
-                          {lastReveal.timedOut
-                            ? "Waktu habis sebelum tebakan terkunci."
-                            : `Jarak tebakanmu ${lastReveal.distanceLabel} dari lokasi asli.`}
-                        </p>
-                      </div>
-                    </div>
+                  initial={{ width: "0%" }}
+                  animate={{ width: `${Math.min(100, (lastReveal.score / 5000) * 100)}%` }}
+                  transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+                  className={`h-full ${
+                    lastReveal.score >= 4400
+                      ? "bg-[#10B981]"
+                      : lastReveal.score >= 2500
+                      ? "bg-[#F59E0B]"
+                      : "bg-[#FF5A36]"
+                  }`}
+                />
+              </div>
 
-                    <div className="rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-2 text-right">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Total Skor
-                      </div>
-                      <div className="font-mono text-xl font-black text-amber-300">
-                        {totalScore.toLocaleString("id-ID")}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Animated Odometer Progress Bar */}
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                    <motion.div
-                      initial={{ width: "0%" }}
-                      animate={{ width: `${Math.min(100, (lastReveal.score / 5000) * 100)}%` }}
-                      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-                      className={`h-full rounded-full ${
-                        lastReveal.score >= 4400
-                          ? "bg-gradient-to-r from-emerald-400 to-teal-300"
-                          : lastReveal.score >= 2500
-                          ? "bg-gradient-to-r from-amber-400 to-yellow-300"
-                          : "bg-gradient-to-r from-rose-500 to-orange-400"
-                      }`}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={handleContinueAfterReveal}
-                      className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 px-7 py-3 font-display text-sm sm:text-base font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:brightness-110 active:scale-[0.99] cursor-pointer"
-                    >
-                      <span>
-                        {roundNumber >= TOTAL_ROUNDS
-                          ? "Lihat Ringkasan Akhir"
-                          : `Lanjut Ronde ${roundNumber + 1}`}
+              <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                {/* Score & Distance */}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <AvatarPortrait config={draftAvatar} size={42} className="hidden sm:flex shrink-0" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-3xl sm:text-4xl font-black tracking-tight text-[#0E2A3B]">
+                        +{animatedScore.toLocaleString("id-ID")}
                       </span>
-                      <ArrowRight className="h-4 w-4" strokeWidth={2.6} />
-                    </button>
+                      <span className="text-xs font-semibold text-[#64748B]">poin</span>
+                      <ScoreStampBadge
+                        label={lastReveal.grade.label}
+                        tier={lastReveal.grade.tier}
+                      />
+                    </div>
+                    <p className="mt-0.5 text-xs sm:text-sm font-medium text-[#4A6475] truncate">
+                      {lastReveal.timedOut
+                        ? "Waktu habis sebelum tebakan terkunci."
+                        : `Tebakanmu berjarak ${lastReveal.distanceLabel} dari lokasi asli.`}
+                    </p>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+
+                {/* Total + Primary Next Action */}
+                <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                  <div className="text-left sm:text-right">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                      Total Skor
+                    </div>
+                    <div className="font-mono text-lg font-bold text-[#0E2A3B]">
+                      {totalScore.toLocaleString("id-ID")}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleContinueAfterReveal}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-[#FF5A36] px-6 py-3 font-display text-sm font-bold text-white shadow-sm hover:bg-[#F04E2B] active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <span>
+                      {roundNumber >= TOTAL_ROUNDS
+                        ? "Lihat Ringkasan"
+                        : `Lanjut Ronde ${roundNumber + 1}`}
+                    </span>
+                    <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
+                  </button>
+                </div>
+              </div>
+            </motion.div>
           </motion.section>
         )}
 
-        {/* ==================== 5. SUMMARY SCREEN ==================== */}
+        {/* ==================== 5. CELEBRATORY VICTORY SUMMARY SCREEN ==================== */}
         {phase === "summary" && (
           <motion.section
             key="summary"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="relative flex min-h-[100dvh] w-full flex-col bg-[#040814] text-white"
+            className="kg-topo-bg flex min-h-[100dvh] w-full flex-col bg-[#FAF6EE] text-[#0E2A3B]"
           >
             <ConfettiBurst active={totalScore >= 12000} />
 
-            <div className="relative h-[42dvh] min-h-[260px] w-full border-b border-sky-400/25">
+            {/* Top 42%: Full 5-Round Overview Map */}
+            <div className="relative h-[40dvh] min-h-[240px] w-full border-b-[3px] border-[#0E2A3B]">
               <ResultRevealMap
                 entries={completedRounds.map(
                   (r): RevealEntry => ({
@@ -1707,21 +1692,23 @@ export default function GameShell() {
                   })
                 )}
               />
-              <div className="pointer-events-none absolute left-4 top-4 z-[500] rounded-xl border border-sky-400/35 bg-[#071124]/90 px-3.5 py-1.5 font-display text-xs font-bold backdrop-blur-md">
+              <div className="pointer-events-none absolute left-3 top-3 z-[500] rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 px-3 py-1.5 font-display text-xs font-black shadow-[0_3px_0_#0E2A3B]">
                 Ringkasan 5 Ronde · {activeMapDef.name}
               </div>
             </div>
 
-            <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 md:grid-cols-[260px_1fr] items-center gap-6 px-5 py-6">
+            {/* Bottom: 3D Celebrating Avatar + Score Breakdown + Actions */}
+            <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 md:grid-cols-[240px_1fr] items-center gap-6 px-5 py-6">
+              {/* Left: Celebrating 3D Character */}
               <div className="flex flex-col items-center text-center">
                 <Avatar3DStage
                   config={draftAvatar}
-                  animation={totalScore >= 10000 ? "celebrate" : draftAvatar.pose}
+                  animation={totalScore >= 10000 ? "celebrate" : "idle"}
                   interactive
-                  className="h-52 w-52"
+                  className="h-48 w-48"
                 />
                 {scoreSavedOnline ? (
-                  <div className="mt-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[10px] font-bold text-emerald-300">
+                  <div className="mt-1 rounded-full border-2 border-[#0E2A3B] bg-[#10B981] px-3 py-0.5 font-mono text-[10px] font-black text-white">
                     Tersimpan ke Leaderboard {xpEarnedSummary ? `(+${xpEarnedSummary} XP)` : ""}
                   </div>
                 ) : !user ? (
@@ -1731,50 +1718,54 @@ export default function GameShell() {
                       setAuthModalTab("auth");
                       setAuthModalOpen(true);
                     }}
-                    className="mt-1 rounded-full border border-amber-400/40 bg-amber-400/15 px-3.5 py-1 font-display text-[11px] font-bold text-amber-200 cursor-pointer"
+                    className="mt-1 rounded-full border-2 border-[#0E2A3B] bg-[#FFB800] px-3 py-1 font-display text-[11px] font-black text-[#0E2A3B] shadow-[0_2px_0_#0E2A3B] cursor-pointer"
                   >
                     Daftar agar skor masuk Leaderboard!
                   </button>
                 ) : null}
               </div>
 
+              {/* Right: Total Score + Animated Round Bars + Buttons */}
               <div className="space-y-4">
-                <div>
-                  <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-sky-400">
-                    Skor Akhir · Mode {activeModeDef.name}
-                  </div>
-                  <div className="font-mono text-4xl sm:text-5xl font-black text-white">
-                    {totalScore.toLocaleString("id-ID")}
-                    <span className="text-xl text-slate-500"> / 25.000</span>
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[11px] font-extrabold uppercase tracking-widest text-[#0EA5A4]">
+                      Skor Akhir · Mode {activeModeDef.name}
+                    </div>
+                    <div className="font-mono text-4xl sm:text-5xl font-black text-[#0E2A3B]">
+                      {totalScore.toLocaleString("id-ID")}
+                      <span className="text-xl text-[#64748B]"> / 25.000</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#071124]/90 p-4">
+                {/* Per-round animated bars */}
+                <div className="space-y-2 rounded-2xl border-2 border-[#0E2A3B] bg-white p-4 shadow-[0_4px_0_#0E2A3B]">
                   {completedRounds.map((r, i) => (
                     <div key={r.roundNumber} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs font-semibold">
-                        <span className="truncate pr-2 text-slate-200">
-                          <strong className="font-mono text-sky-400">R{r.roundNumber}</strong>{" "}
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="truncate pr-2">
+                          <strong className="font-mono text-[#FF5A36]">R{r.roundNumber}</strong>{" "}
                           {r.actual.city || r.actual.province}
                         </span>
-                        <span className="shrink-0 font-mono text-slate-300">
+                        <span className="shrink-0 font-mono text-[#0E2A3B]">
                           {r.distanceLabel} ·{" "}
-                          <strong className="text-amber-300">
+                          <strong className="text-[#0EA5A4]">
                             {r.score.toLocaleString("id-ID")}
                           </strong>
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-white/8">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#FAF6EE]">
                         <motion.div
                           initial={{ width: "0%" }}
                           animate={{ width: `${Math.min(100, (r.score / 5000) * 100)}%` }}
                           transition={{ delay: i * 0.08, duration: 0.55 }}
                           className={`h-full rounded-full ${
                             r.score >= 4200
-                              ? "bg-emerald-400"
+                              ? "bg-[#10B981]"
                               : r.score >= 2200
-                              ? "bg-amber-400"
-                              : "bg-rose-500"
+                              ? "bg-[#FFB800]"
+                              : "bg-[#FF5A36]"
                           }`}
                         />
                       </div>
@@ -1782,11 +1773,12 @@ export default function GameShell() {
                   ))}
                 </div>
 
+                {/* Action Row */}
                 <div className="flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={() => startSoloGame()}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-3 font-display text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.3)] hover:brightness-110 cursor-pointer"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-[#0E2A3B] bg-[#FF5A36] px-5 py-3 font-display text-sm font-black text-white shadow-[0_4px_0_#0E2A3B] hover:bg-[#FF6B4A] cursor-pointer"
                   >
                     <RefreshCw className="h-4 w-4" />
                     <span>Main Lagi</span>
@@ -1798,7 +1790,7 @@ export default function GameShell() {
                       audioEngine.playClick();
                       setLeaderboardOpen(true);
                     }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-3 font-display text-sm font-bold text-amber-200 cursor-pointer"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#0E2A3B] bg-[#FFB800] px-4 py-3 font-display text-sm font-black text-[#0E2A3B] shadow-[0_4px_0_#0E2A3B] cursor-pointer"
                   >
                     <Trophy className="h-4 w-4" />
                     <span>Leaderboard</span>
@@ -1807,16 +1799,16 @@ export default function GameShell() {
                   <button
                     type="button"
                     onClick={handleShareScore}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-4 py-3 font-display text-sm font-bold text-white cursor-pointer"
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#0E2A3B] bg-white px-4 py-3 font-display text-sm font-black text-[#0E2A3B] shadow-[0_4px_0_#0E2A3B] cursor-pointer"
                   >
-                    {copiedShare ? <Check className="h-4 w-4 text-emerald-400" /> : <Share2 className="h-4 w-4" />}
+                    {copiedShare ? <Check className="h-4 w-4 text-[#10B981]" /> : <Share2 className="h-4 w-4" />}
                     <span>{copiedShare ? "Disalin!" : "Bagikan"}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={goToLobby}
-                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 font-display text-sm font-bold text-slate-300 hover:text-white cursor-pointer"
+                    className="rounded-2xl border-2 border-[#0E2A3B] bg-[#FAF6EE] px-4 py-3 font-display text-sm font-black text-[#0E2A3B] cursor-pointer"
                   >
                     Menu
                   </button>

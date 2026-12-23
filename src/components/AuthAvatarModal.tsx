@@ -171,19 +171,19 @@ export default function AuthAvatarModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-[85] flex items-center justify-center bg-[#030714]/80 p-3 sm:p-5 backdrop-blur-md"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0E2A3B]/55 p-3 sm:p-5 backdrop-blur-xs"
         >
           <motion.div
-            initial={{ scale: 0.94, y: 16, opacity: 0 }}
+            initial={{ scale: 0.96, y: 12, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.95, y: 10, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ scale: 0.96, y: 8, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-sky-400/25 bg-[#071124]/95 text-slate-100 shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
+            className="relative flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#0E2A3B]/15 bg-[#FAF6EE] text-[#0E2A3B] shadow-2xl"
           >
-            {/* Studio Header */}
-            <div className="flex items-center justify-between border-b border-white/10 bg-[#050C1B] px-5 py-3.5">
-              <div className="flex items-center gap-2">
+            {/* Clean Modal Header */}
+            <div className="flex items-center justify-between border-b border-[#0E2A3B]/10 bg-white px-5 py-3.5">
+              <div className="flex items-center gap-1.5">
                 {!user && (
                   <button
                     type="button"
@@ -191,10 +191,10 @@ export default function AuthAvatarModal({
                       audioEngine.playClick();
                       setTab("auth");
                     }}
-                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                       tab === "auth"
-                        ? "bg-sky-500 text-[#041022] shadow-[0_0_16px_rgba(56,189,248,0.4)]"
-                        : "text-slate-400 hover:bg-white/5 hover:text-white"
+                        ? "bg-[#FF5A36] text-white"
+                        : "text-[#4A6475] hover:bg-[#FAF6EE] hover:text-[#0E2A3B]"
                     }`}
                   >
                     Masuk / Daftar
@@ -206,13 +206,13 @@ export default function AuthAvatarModal({
                     audioEngine.playClick();
                     setTab("avatar");
                   }}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     tab === "avatar"
-                      ? "bg-amber-400 text-[#041022] shadow-[0_0_16px_rgba(251,191,36,0.35)]"
-                      : "text-slate-400 hover:bg-white/5 hover:text-white"
+                      ? "bg-[#0E2A3B] text-white"
+                      : "text-[#4A6475] hover:bg-[#FAF6EE] hover:text-[#0E2A3B]"
                   }`}
                 >
-                  Edit Karakter 3D {user ? `· ${user.username}` : ""}
+                  Karakter 3D {user ? `· ${user.username}` : ""}
                 </button>
               </div>
 
@@ -222,7 +222,7 @@ export default function AuthAvatarModal({
                     type="button"
                     onClick={handleLogout}
                     disabled={busy}
-                    className="flex items-center gap-1.5 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100 cursor-pointer"
                   >
                     <LogOut className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Keluar</span>
@@ -235,26 +235,20 @@ export default function AuthAvatarModal({
                     onClose();
                   }}
                   aria-label="Tutup"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#0E2A3B]/12 bg-[#FAF6EE] text-[#0E2A3B] hover:bg-[#EFE8DA] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            {/* Studio Body */}
-            <div className="grid flex-1 grid-cols-1 md:grid-cols-[360px_1fr] overflow-y-auto">
-              {/* Left 3D Voxel Turntable Showcase */}
-              <div
-                className="relative flex flex-col items-center justify-between border-b md:border-b-0 md:border-r border-white/10 p-5"
-                style={{
-                  background:
-                    "radial-gradient(circle at 50% 35%, rgba(56,189,248,0.16) 0%, rgba(14,32,64,0.75) 55%, rgba(5,11,24,0.98) 100%)",
-                }}
-              >
+            {/* Body */}
+            <div className="grid flex-1 grid-cols-1 md:grid-cols-[320px_1fr] overflow-y-auto">
+              {/* Left 3D Voxel Turntable */}
+              <div className="flex flex-col items-center justify-between border-b md:border-b-0 md:border-r border-[#0E2A3B]/10 bg-[#F4EFE4] p-5">
                 <div className="flex w-full items-center justify-between">
-                  <span className="rounded-lg border border-sky-400/30 bg-sky-500/15 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
-                    {charMeta.badge}
+                  <span className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#0E2A3B] shadow-2xs">
+                    {charMeta.name}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -263,10 +257,10 @@ export default function AuthAvatarModal({
                         audioEngine.playClick();
                         setAutoSpin((s) => !s);
                       }}
-                      className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                      className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                         autoSpin
-                          ? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-                          : "border-white/12 bg-white/5 text-slate-400"
+                          ? "border-[#0E2A3B] bg-[#0E2A3B] text-white"
+                          : "border-[#0E2A3B]/15 bg-white text-[#4A6475]"
                       }`}
                     >
                       <RotateCw className="h-3 w-3" />
@@ -278,7 +272,7 @@ export default function AuthAvatarModal({
                         audioEngine.playPinDrop();
                         onAvatarDraftChange(randomAvatar());
                       }}
-                      className="flex items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-white/15 cursor-pointer"
+                      className="flex items-center gap-1 rounded-lg border border-[#0E2A3B]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0E2A3B] hover:bg-[#FAF6EE] cursor-pointer"
                     >
                       <Shuffle className="h-3 w-3" />
                       <span>Acak</span>
@@ -291,10 +285,10 @@ export default function AuthAvatarModal({
                   animation={savedNotice ? "celebrate" : draftAvatar.pose}
                   autoSpin={autoSpin}
                   interactive
-                  className="h-64 w-64 sm:h-72 sm:w-72"
+                  className="h-60 w-60 sm:h-68 sm:w-68"
                 />
 
-                {/* Pose Animation Preview Switcher */}
+                {/* Pose Switcher */}
                 <div className="w-full space-y-2.5">
                   <div className="grid grid-cols-3 gap-1.5">
                     {charMeta.anims.map((animLabel, idx) => (
@@ -308,10 +302,10 @@ export default function AuthAvatarModal({
                             pose: idx as 0 | 1 | 2,
                           });
                         }}
-                        className={`rounded-lg border px-2 py-1.5 text-[10px] font-bold truncate transition-all cursor-pointer ${
+                        className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold truncate transition-colors cursor-pointer ${
                           draftAvatar.pose === idx
-                            ? "border-sky-400 bg-sky-500/25 text-white"
-                            : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-white"
+                            ? "border-[#FF5A36] bg-[#FF5A36] text-white"
+                            : "border-[#0E2A3B]/12 bg-white text-[#4A6475] hover:text-[#0E2A3B]"
                         }`}
                         title={animLabel}
                       >
@@ -321,18 +315,18 @@ export default function AuthAvatarModal({
                   </div>
 
                   {user && rank && (
-                    <div className="rounded-xl border border-white/10 bg-[#050B18]/80 p-3 flex items-center justify-between text-xs">
+                    <div className="rounded-xl border border-[#0E2A3B]/10 bg-white px-3.5 py-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <div className="font-display font-bold text-white">{user.username}</div>
-                        <div className="text-[10px] text-sky-300">
-                          Lv.{rank.level} {rank.title} · {user.duelRating} ELO
+                        <div className="font-display font-bold text-[#0E2A3B]">{user.username}</div>
+                        <div className="text-[11px] text-[#0EA5A4] font-semibold">
+                          Lv.{rank.level} · {user.duelRating} ELO
                         </div>
                       </div>
-                      <div className="text-right font-mono text-[11px]">
-                        <div className="font-bold text-amber-300">
+                      <div className="text-right font-mono text-xs">
+                        <div className="font-bold text-[#FF5A36]">
                           {user.bestScore.toLocaleString("id-ID")}
                         </div>
-                        <div className="text-[9px] text-slate-400">REKOR</div>
+                        <div className="text-[10px] text-[#64748B]">Rekor</div>
                       </div>
                     </div>
                   )}
@@ -340,23 +334,19 @@ export default function AuthAvatarModal({
               </div>
 
               {/* Right Controls Area */}
-              <div className="p-5 sm:p-6 overflow-y-auto bg-[#071124]">
+              <div className="p-5 sm:p-6 overflow-y-auto bg-white">
                 {tab === "auth" && !user ? (
                   <div className="space-y-5">
                     <div>
-                      <h2 className="font-display text-2xl font-bold text-white">
-                        {authMode === "register"
-                          ? "Buat Akun KakiGatal"
-                          : "Masuk ke Akunmu"}
+                      <h2 className="font-display text-2xl font-bold text-[#0E2A3B]">
+                        {authMode === "register" ? "Buat Akun" : "Masuk Akun"}
                       </h2>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {authMode === "register"
-                          ? "Daftar instan pakai username & password — simpan karakter 3D, masuk Leaderboard, Mabar & Duel!"
-                          : "Lanjutkan petualangan dan pertahankan peringkatmu di Leaderboard."}
+                      <p className="mt-1 text-xs text-[#4A6475]">
+                        Simpan karakter 3D, masuk Leaderboard, dan main Mabar atau Duel.
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#040916] p-1">
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F4EFE4] p-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -366,8 +356,8 @@ export default function AuthAvatarModal({
                         }}
                         className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold cursor-pointer ${
                           authMode === "register"
-                            ? "bg-sky-500 text-[#041022]"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-white text-[#0E2A3B] shadow-xs"
+                            : "text-[#4A6475] hover:text-[#0E2A3B]"
                         }`}
                       >
                         <UserPlus className="h-3.5 w-3.5" />
@@ -382,8 +372,8 @@ export default function AuthAvatarModal({
                         }}
                         className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold cursor-pointer ${
                           authMode === "login"
-                            ? "bg-sky-500 text-[#041022]"
-                            : "text-slate-400 hover:text-white"
+                            ? "bg-white text-[#0E2A3B] shadow-xs"
+                            : "text-[#4A6475] hover:text-[#0E2A3B]"
                         }`}
                       >
                         <LogIn className="h-3.5 w-3.5" />
@@ -393,9 +383,7 @@ export default function AuthAvatarModal({
 
                     <form onSubmit={handleAuthSubmit} className="space-y-4">
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                          Username
-                        </label>
+                        <label className="text-xs font-semibold text-[#314E60]">Username</label>
                         <input
                           type="text"
                           value={username}
@@ -404,14 +392,12 @@ export default function AuthAvatarModal({
                           minLength={3}
                           maxLength={18}
                           required
-                          className="w-full rounded-xl border border-white/15 bg-[#040916] px-4 py-3 text-sm font-semibold text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                          className="w-full rounded-xl border border-[#0E2A3B]/18 bg-[#FAF6EE] px-4 py-2.5 text-sm font-medium text-[#0E2A3B] placeholder:text-[#8A9BA8] focus:border-[#FF5A36] focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                          Password / PIN
-                        </label>
+                        <label className="text-xs font-semibold text-[#314E60]">Password / PIN</label>
                         <input
                           type="password"
                           value={password}
@@ -419,22 +405,22 @@ export default function AuthAvatarModal({
                           placeholder="Minimal 4 karakter"
                           minLength={4}
                           required
-                          className="w-full rounded-xl border border-white/15 bg-[#040916] px-4 py-3 text-sm font-semibold text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                          className="w-full rounded-xl border border-[#0E2A3B]/18 bg-[#FAF6EE] px-4 py-2.5 text-sm font-medium text-[#0E2A3B] placeholder:text-[#8A9BA8] focus:border-[#FF5A36] focus:bg-white focus:outline-none"
                         />
                       </div>
 
                       {authMode === "register" && (
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                              Pilih Karakter 3D Awal
+                            <span className="text-xs font-semibold text-[#314E60]">
+                              Pilih Karakter Awal
                             </span>
                             <button
                               type="button"
                               onClick={() => setTab("avatar")}
-                              className="text-xs font-semibold text-sky-400 hover:underline cursor-pointer"
+                              className="text-xs font-semibold text-[#FF5A36] hover:underline cursor-pointer"
                             >
-                              Kustom detail →
+                              Kustom warna →
                             </button>
                           </div>
                           <div className="grid grid-cols-3 gap-2">
@@ -446,14 +432,16 @@ export default function AuthAvatarModal({
                                   key={cid}
                                   type="button"
                                   onClick={() => selectCharacter(cid)}
-                                  className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                                  className={`rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${
                                     active
-                                      ? "border-sky-400 bg-sky-500/20 text-white"
-                                      : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25"
+                                      ? "border-[#FF5A36] bg-[#FFF4F1] text-[#0E2A3B]"
+                                      : "border-[#0E2A3B]/12 bg-[#FAF6EE] text-[#4A6475] hover:border-[#0E2A3B]/30"
                                   }`}
                                 >
-                                  <div className="font-display text-xs font-bold">{m.name}</div>
-                                  <div className="text-[10px] text-slate-400 truncate">
+                                  <div className="font-display text-xs font-bold text-[#0E2A3B]">
+                                    {m.name}
+                                  </div>
+                                  <div className="text-[10px] text-[#64748B] truncate">
                                     {m.badge}
                                   </div>
                                 </button>
@@ -464,7 +452,7 @@ export default function AuthAvatarModal({
                       )}
 
                       {error && (
-                        <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-3.5 py-2.5 text-xs font-semibold text-red-200">
+                        <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-600">
                           {error}
                         </div>
                       )}
@@ -472,15 +460,15 @@ export default function AuthAvatarModal({
                       <button
                         type="submit"
                         disabled={busy}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-3.5 font-display text-sm font-bold text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] hover:brightness-110 disabled:opacity-60 cursor-pointer"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A36] px-5 py-3 font-display text-sm font-bold text-white shadow-sm hover:bg-[#EE4D2B] disabled:opacity-60 cursor-pointer"
                       >
                         <Sparkles className="h-4 w-4" />
                         <span>
                           {busy
                             ? "Memproses..."
                             : authMode === "register"
-                            ? "Daftar & Mulai Bermain"
-                            : "Masuk Sekarang"}
+                            ? "Daftar & Main"
+                            : "Masuk"}
                         </span>
                       </button>
                     </form>
@@ -488,17 +476,15 @@ export default function AuthAvatarModal({
                 ) : (
                   <div className="space-y-5">
                     <div>
-                      <h2 className="font-display text-xl font-bold text-white">
-                        Edit Karakter Sulut Voxel 3D
+                      <h2 className="font-display text-xl font-bold text-[#0E2A3B]">
+                        Edit Karakter 3D
                       </h2>
-                      <p className="mt-0.5 text-xs text-slate-400">{charMeta.tagline}</p>
+                      <p className="mt-0.5 text-xs text-[#4A6475]">{charMeta.tagline}</p>
                     </div>
 
-                    {/* Base Character Rig Picker: Peks / Kabasaran / Pala */}
+                    {/* Character Rig Picker */}
                     <div className="space-y-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Pilih Rig Karakter (11 Sendi Aktif)
-                      </span>
+                      <span className="text-xs font-semibold text-[#314E60]">Karakter</span>
                       <div className="grid grid-cols-3 gap-2">
                         {CHARACTER_LIST.map((cid) => {
                           const m = CHARACTER_CATALOG[cid];
@@ -508,16 +494,16 @@ export default function AuthAvatarModal({
                               key={cid}
                               type="button"
                               onClick={() => selectCharacter(cid)}
-                              className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                              className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
                                 active
-                                  ? "border-sky-400 bg-sky-500/20 shadow-[0_0_16px_rgba(56,189,248,0.22)]"
-                                  : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                                  ? "border-[#FF5A36] bg-[#FFF4F1]"
+                                  : "border-[#0E2A3B]/12 bg-[#FAF6EE] hover:border-[#0E2A3B]/30"
                               }`}
                             >
-                              <div className="font-display text-sm font-bold text-white">
+                              <div className="font-display text-sm font-bold text-[#0E2A3B]">
                                 {m.name}
                               </div>
-                              <div className="mt-0.5 text-[10px] text-sky-300/80 truncate">
+                              <div className="mt-0.5 text-[11px] text-[#4A6475] truncate">
                                 {m.badge}
                               </div>
                             </button>
@@ -528,9 +514,7 @@ export default function AuthAvatarModal({
 
                     {/* Skin Tone */}
                     <div className="space-y-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Warna Kulit
-                      </span>
+                      <span className="text-xs font-semibold text-[#314E60]">Warna Kulit</span>
                       <div className="flex flex-wrap gap-2.5">
                         {AVATAR_SKIN_TONES.map((s) => (
                           <button
@@ -544,8 +528,8 @@ export default function AuthAvatarModal({
                             style={{ backgroundColor: s.hex }}
                             className={`h-8 w-8 rounded-full border-2 transition-transform cursor-pointer ${
                               draftAvatar.skin === s.hex
-                                ? "border-sky-300 scale-110 ring-2 ring-sky-400/50"
-                                : "border-white/20 hover:scale-105"
+                                ? "border-[#0E2A3B] scale-110 ring-2 ring-[#FF5A36]/40"
+                                : "border-black/15 hover:scale-105"
                             }`}
                           />
                         ))}
@@ -555,9 +539,7 @@ export default function AuthAvatarModal({
                     {/* Outfit & Accent Colors */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Warna Kostum Utama
-                        </span>
+                        <span className="text-xs font-semibold text-[#314E60]">Warna Kostum</span>
                         <div className="flex flex-wrap gap-2">
                           {AVATAR_OUTFIT_COLORS.map((c) => (
                             <button
@@ -571,8 +553,8 @@ export default function AuthAvatarModal({
                               style={{ backgroundColor: c.hex }}
                               className={`h-7 w-7 rounded-lg border-2 cursor-pointer ${
                                 draftAvatar.outfit === c.hex
-                                  ? "border-white scale-110 ring-2 ring-sky-400"
-                                  : "border-white/15"
+                                  ? "border-[#0E2A3B] scale-110"
+                                  : "border-black/15"
                               }`}
                             />
                           ))}
@@ -580,9 +562,7 @@ export default function AuthAvatarModal({
                       </div>
 
                       <div className="space-y-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Warna Aksen & Motif
-                        </span>
+                        <span className="text-xs font-semibold text-[#314E60]">Warna Aksen</span>
                         <div className="flex flex-wrap gap-2">
                           {AVATAR_ACCENT_COLORS.map((c) => (
                             <button
@@ -596,8 +576,8 @@ export default function AuthAvatarModal({
                               style={{ backgroundColor: c.hex }}
                               className={`h-7 w-7 rounded-lg border-2 cursor-pointer ${
                                 draftAvatar.accent === c.hex
-                                  ? "border-white scale-110 ring-2 ring-amber-400"
-                                  : "border-white/15"
+                                  ? "border-[#0E2A3B] scale-110"
+                                  : "border-black/15"
                               }`}
                             />
                           ))}
@@ -607,9 +587,7 @@ export default function AuthAvatarModal({
 
                     {/* Eyewear */}
                     <div className="space-y-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Aksesoris Mata
-                      </span>
+                      <span className="text-xs font-semibold text-[#314E60]">Kacamata</span>
                       <div className="flex flex-wrap gap-2">
                         {AVATAR_EYEWEAR.map((e) => (
                           <button
@@ -621,8 +599,8 @@ export default function AuthAvatarModal({
                             }}
                             className={`rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                               draftAvatar.eyewear === e.id
-                                ? "border-sky-400 bg-sky-500/20 text-white"
-                                : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25"
+                                ? "border-[#0E2A3B] bg-[#0E2A3B] text-white"
+                                : "border-[#0E2A3B]/12 bg-[#FAF6EE] text-[#4A6475] hover:text-[#0E2A3B]"
                             }`}
                           >
                             {e.label}
@@ -632,7 +610,7 @@ export default function AuthAvatarModal({
                     </div>
 
                     {error && (
-                      <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-200">
+                      <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
                         {error}
                       </div>
                     )}
@@ -642,15 +620,15 @@ export default function AuthAvatarModal({
                         type="button"
                         onClick={handleSaveAvatar}
                         disabled={busy}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-3 font-display text-sm font-bold text-[#041022] shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:brightness-110 cursor-pointer"
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#10B981] px-4 py-3 font-display text-sm font-bold text-white shadow-sm hover:bg-[#059669] cursor-pointer"
                       >
-                        <Check className="h-4 w-4" strokeWidth={2.8} />
+                        <Check className="h-4 w-4" strokeWidth={2.5} />
                         <span>
                           {savedNotice
-                            ? "Karakter Tersimpan!"
+                            ? "Tersimpan!"
                             : user
-                            ? "Simpan Karakter 3D"
-                            : "Pakai Karakter Ini"}
+                            ? "Simpan Karakter"
+                            : "Pakai Karakter"}
                         </span>
                       </button>
 
@@ -658,7 +636,7 @@ export default function AuthAvatarModal({
                         <button
                           type="button"
                           onClick={() => setTab("auth")}
-                          className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-4 py-3 font-display text-sm font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                          className="rounded-xl border border-[#0E2A3B]/15 bg-[#FAF6EE] px-4 py-3 font-display text-sm font-bold text-[#0E2A3B] hover:bg-[#EFE8DA] cursor-pointer"
                         >
                           Daftar Akun
                         </button>

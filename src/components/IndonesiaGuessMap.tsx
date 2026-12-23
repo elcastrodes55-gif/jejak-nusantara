@@ -6,6 +6,8 @@ import {
   Map as MapIcon,
   Maximize2,
   Minimize2,
+  Pin,
+  PinOff,
   Layers,
   RotateCcw,
   X,
@@ -32,11 +34,11 @@ interface IndonesiaGuessMapProps {
 const GUESS_PIN_HTML = `
   <div class="jn-pin-inner">
     <div class="jn-pin-pulse"></div>
-    <svg width="32" height="42" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <ellipse cx="17" cy="40.5" rx="5.5" ry="2.3" fill="rgba(0,0,0,0.38)"/>
-      <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#EF4444" stroke="#FFFFFF" stroke-width="2.6"/>
+    <svg width="30" height="40" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="17" cy="40.5" rx="5.5" ry="2.3" fill="rgba(0,0,0,0.36)"/>
+      <path d="M17 2C9.268 2 3 8.268 3 16C3 25.8 17 40 17 40C17 40 31 25.8 31 16C31 8.268 24.732 2 17 2Z" fill="#E5483B" stroke="#FFFFFF" stroke-width="2.6"/>
       <circle cx="17" cy="15.5" r="5" fill="#FFFFFF"/>
-      <circle cx="17" cy="15.5" r="2.2" fill="#071124"/>
+      <circle cx="17" cy="15.5" r="2.1" fill="#0F1115"/>
     </svg>
   </div>
 `;
@@ -61,11 +63,13 @@ export default function IndonesiaGuessMap({
     googleHybrid: LType.TileLayer;
   } | null>(null);
 
+  const collapseTimerRef = useRef<number | null>(null);
   const onSelectGuessRef = useRef(onSelectGuess);
   const disabledRef = useRef(disabled);
 
-  // Center wide popup modal state (desktop click expands wide in center, dismissible anytime!)
-  const [wideModalOpen, setWideModalOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [largeSize, setLargeSize] = useState(false);
   const [mapMode, setMapMode] = useState<"road" | "satellite">("road");
   const [isDesktop, setIsDesktop] = useState(true);
   const [mapReady, setMapReady] = useState(false);
@@ -86,20 +90,7 @@ export default function IndonesiaGuessMap({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  // Esc closes wide center map popup cleanly
-  useEffect(() => {
-    if (!wideModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setWideModalOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [wideModalOpen]);
-
-  // Initialize Leaflet with authentic Google Maps Indonesian tiles
+  // Initialize Leaflet with real Google Maps Road (Indonesian) & Satellite Hybrid tiles
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el) return;
@@ -112,7 +103,8 @@ export default function IndonesiaGuessMap({
       leafletRef.current = L;
 
       const baseZoom = Math.round(mapDef.mapZoom);
-      const initZoom = window.innerWidth < 768 ? Math.max(4, baseZoom - 1) : baseZoom;
+      const initZoom =
+        window.innerWidth < 768 ? Math.max(4, baseZoom - 1) : baseZoom;
 
       const map = L.map(mapContainerRef.current, {
         center: mapDef.mapCenter,
@@ -132,6 +124,7 @@ export default function IndonesiaGuessMap({
 
       map.attributionControl.setPrefix(false);
 
+      // Authentic Google Maps tiles in Bahasa Indonesia (crisp @2x retina scale=2)
       const googleRoad = L.tileLayer(
         "https://mt{s}.google.com/vt/lyrs=m&hl=id&x={x}&y={y}&z={z}&scale=2",
         {
@@ -162,7 +155,7 @@ export default function IndonesiaGuessMap({
       setMapReady(true);
 
       ro = new ResizeObserver(() => {
-        map.invalidateSize({ animate: false, pan: false });
+        map.invalidateSize({ animate: false });
       });
       ro.observe(mapContainerRef.current);
     })();
@@ -180,6 +173,7 @@ export default function IndonesiaGuessMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Recenter smoothly whenever active map region changes (e.g., Indonesia <-> Khusus Manado)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -188,10 +182,12 @@ export default function IndonesiaGuessMap({
     map.setView(mapDef.mapCenter, z, { animate: false });
   }, [mapId, mapReady, isDesktop, mapDef.mapCenter, mapDef.mapZoom]);
 
+  // Switch between Google Maps Road and Google Satellite Hybrid
   useEffect(() => {
     const map = mapRef.current;
     const layers = layersRef.current;
     if (!map || !layers) return;
+
     if (mapMode === "road") {
       if (map.hasLayer(layers.googleHybrid)) map.removeLayer(layers.googleHybrid);
       if (!map.hasLayer(layers.googleRoad)) layers.googleRoad.addTo(map);
@@ -201,6 +197,7 @@ export default function IndonesiaGuessMap({
     }
   }, [mapMode, mapReady]);
 
+  // Sync pixel-accurate vermilion guess pin
   useEffect(() => {
     const map = mapRef.current;
     const L = leafletRef.current;
@@ -215,8 +212,8 @@ export default function IndonesiaGuessMap({
     const icon = L.divIcon({
       className: "jn-leaflet-pin-icon",
       html: GUESS_PIN_HTML,
-      iconSize: [32, 42],
-      iconAnchor: [16, 39],
+      iconSize: [30, 40],
+      iconAnchor: [15, 37],
     });
 
     if (markerRef.current) {
@@ -239,7 +236,23 @@ export default function IndonesiaGuessMap({
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [wideModalOpen, mobileOpen, isDesktop]);
+  }, [hovered, pinned, largeSize, mobileOpen, isDesktop]);
+
+  const handleMouseEnter = () => {
+    if (!isDesktop) return;
+    if (collapseTimerRef.current) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+    setHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (!isDesktop || pinned) return;
+    collapseTimerRef.current = window.setTimeout(() => {
+      setHovered(false);
+    }, 340);
+  };
 
   const resetRegionView = () => {
     const baseZoom = Math.round(mapDef.mapZoom);
@@ -247,19 +260,24 @@ export default function IndonesiaGuessMap({
     mapRef.current?.flyTo(mapDef.mapCenter, z, { duration: 0.45 });
   };
 
-  const isExpanded = isDesktop ? wideModalOpen : mobileOpen;
+  const expandedDesktop = isDesktop && (hovered || pinned || largeSize);
+
+  // Clean GeoGuessr-like proportions: compact at rest, wide & comfortable on hover/expand
+  const desktopWidthClass = largeSize
+    ? "md:w-[min(640px,64vw)]"
+    : expandedDesktop
+    ? "md:w-[456px]"
+    : "md:w-[258px]";
+
+  const desktopHeightClass = largeSize
+    ? "md:h-[min(430px,56dvh)]"
+    : expandedDesktop
+    ? "md:h-[312px]"
+    : "md:h-[172px]";
 
   return (
     <>
-      {/* Subtle Backdrop Dim when Centered Wide Popup Map is Open (click outside to dismiss!) */}
-      {isDesktop && wideModalOpen && (
-        <div
-          onClick={() => setWideModalOpen(false)}
-          className="fixed inset-0 z-30 bg-[#030714]/55 backdrop-blur-[2px] transition-opacity"
-        />
-      )}
-
-      {/* Mobile Floating Trigger Bar */}
+      {/* Mobile floating map trigger */}
       {!isDesktop && !mobileOpen && (
         <div className="fixed bottom-4 right-4 left-4 z-30 flex items-center justify-end gap-2 md:hidden pointer-events-none">
           {guess && (
@@ -267,66 +285,60 @@ export default function IndonesiaGuessMap({
               type="button"
               disabled={disabled || submitting}
               onClick={onConfirmGuess}
-              className="pointer-events-auto flex-1 flex items-center justify-center gap-2 rounded-2xl border border-emerald-300/40 bg-emerald-500 px-4 py-3 font-display text-sm font-bold text-[#041022] shadow-[0_8px_28px_rgba(16,185,129,0.45)] active:scale-[0.98]"
+              className="pointer-events-auto flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#10B981] px-4 py-3 font-display text-sm font-bold text-white shadow-lg active:scale-[0.98]"
             >
-              <Check className="h-4 w-4" strokeWidth={2.8} />
+              <Check className="h-4 w-4" strokeWidth={2.5} />
               <span>{submitting ? "Memeriksa..." : "Tebak Lokasi"}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => onMobileOpenChange(true)}
-            className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-sky-400/40 bg-[#071124]/92 px-4 py-3 font-display text-sm font-bold text-white shadow-[0_8px_28px_rgba(0,0,0,0.55)] active:scale-95"
+            className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#0E2A3B]/15 bg-white px-4 py-3 font-display text-sm font-bold text-[#0E2A3B] shadow-lg active:scale-[0.98]"
           >
-            <MapIcon className="h-4 w-4 text-sky-400" strokeWidth={2.4} />
+            <MapIcon className="h-4 w-4 text-[#FF5A36]" strokeWidth={2.2} />
             <span>{guess ? "Ubah Pin" : `Peta ${mapDef.shortName}`}</span>
           </button>
         </div>
       )}
 
-      {/* Persistent Google Maps Widget: Compact Corner Minimap <-> Wide Centered Popup Modal! */}
+      {/* Persistent Google Maps Minimap (Desktop) / Bottom Sheet (Mobile) */}
       <div
-        className={`fixed z-40 flex flex-col transition-all duration-250 ease-out ${
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={`fixed z-40 flex flex-col transition-all duration-300 ease-out ${
           isDesktop
-            ? wideModalOpen
-              ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[88vw] max-w-[920px] rounded-3xl border border-sky-400/40 bg-[#071124]/96 p-3.5 shadow-[0_28px_90px_rgba(0,0,0,0.75)]"
-              : "bottom-4 right-4 w-[256px] rounded-2xl border border-sky-400/30 bg-[#071124]/88 p-2 shadow-[0_14px_40px_rgba(0,0,0,0.55)] hover:border-sky-400/75"
-            : `inset-x-2 bottom-2 p-3 bg-[#071124]/96 border border-sky-400/35 rounded-3xl shadow-[0_-12px_45px_rgba(0,0,0,0.7)] ${
+            ? `bottom-4 right-4 ${desktopWidthClass} ${
+                expandedDesktop || guess ? "opacity-100" : "opacity-90 hover:opacity-100"
+              }`
+            : `inset-x-0 bottom-0 px-3 pb-3 pt-2.5 bg-[#FAF6EE] border-t border-[#0E2A3B]/15 rounded-t-2xl shadow-2xl ${
                 mobileOpen
                   ? "translate-y-0 opacity-100 pointer-events-auto"
-                  : "translate-y-[115%] opacity-0 pointer-events-none"
+                  : "translate-y-[110%] opacity-0 pointer-events-none"
               }`
         }`}
       >
-        {/* Top Bar when Opened Wide (Desktop Center Popup OR Mobile Sheet) */}
-        {isExpanded && (
-          <div className="mb-2.5 flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <MapIcon className="h-4 w-4 text-sky-400" />
-              <span className="font-display text-sm font-bold text-white">
-                Pilih Titik di Peta {mapDef.name}
-              </span>
-            </div>
+        {/* Mobile sheet top bar */}
+        {!isDesktop && (
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="font-display text-xs font-bold text-[#0E2A3B]">
+              Peta {mapDef.name}
+            </span>
             <button
               type="button"
-              onClick={() => (isDesktop ? setWideModalOpen(false) : onMobileOpenChange(false))}
-              className="flex h-8 items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-slate-200 hover:bg-white/15 hover:text-white cursor-pointer"
-              aria-label="Kecilkan peta"
+              onClick={() => onMobileOpenChange(false)}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#0E2A3B]/15 bg-white text-[#0E2A3B]"
+              aria-label="Tutup peta"
             >
               <X className="h-4 w-4" />
-              <span className="hidden sm:inline">Tutup (Esc)</span>
             </button>
           </div>
         )}
 
         {/* Map Canvas Frame */}
         <div
-          className={`relative w-full overflow-hidden rounded-xl border border-white/15 bg-[#AADAFF] transition-all duration-250 ${
-            isDesktop
-              ? wideModalOpen
-                ? "h-[64dvh] max-h-[560px]"
-                : "h-[164px]"
-              : "h-[58dvh] min-h-[300px]"
+          className={`relative w-full overflow-hidden rounded-2xl border border-[#0E2A3B]/20 bg-[#AADAFF] shadow-[0_14px_38px_rgba(14,42,59,0.34)] transition-all duration-300 ${
+            isDesktop ? desktopHeightClass : "h-[54dvh] min-h-[290px]"
           }`}
         >
           <div
@@ -334,87 +346,85 @@ export default function IndonesiaGuessMap({
             className="jn-guess-map-canvas h-full w-full z-0"
           />
 
-          {/* Click-to-open-wide overlay on idle desktop minimap so clicking the minimap opens the wide centered popup! */}
-          {isDesktop && !wideModalOpen && (
+          {/* Compact Map Toolbar */}
+          <div className="absolute left-2.5 top-2.5 z-[500] flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setWideModalOpen(true)}
-              className="group absolute inset-0 z-[450] flex items-end justify-between bg-gradient-to-t from-[#040916]/75 via-transparent to-transparent p-2.5 text-left transition-colors hover:from-[#040916]/60 cursor-pointer"
-              aria-label="Buka peta lebar di tengah"
+              onClick={resetRegionView}
+              title={`Reset tampilan peta ${mapDef.shortName}`}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#0E2A3B]/15 bg-white/95 text-[#0E2A3B] shadow-sm hover:bg-[#FAF6EE] cursor-pointer"
             >
-              <span className="rounded-lg bg-[#071124]/90 border border-sky-400/40 px-2.5 py-1 text-[11px] font-bold text-sky-200 shadow">
-                Klik untuk Buka Peta Lebar
-              </span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500 text-[#041022] shadow transition-transform group-hover:scale-110">
-                <Maximize2 className="h-3.5 w-3.5" strokeWidth={2.6} />
-              </span>
+              <RotateCcw className="h-3.5 w-3.5" />
             </button>
-          )}
 
-          {/* Map Controls (visible when expanded) */}
-          {isExpanded && (
-            <div className="absolute left-2.5 top-2.5 z-[500] flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMapMode((m) => (m === "road" ? "satellite" : "road"))}
+              title="Ganti Peta Google / Satelit"
+              className="flex h-7 items-center gap-1 rounded-lg border border-[#0E2A3B]/15 bg-white/95 px-2.5 text-[11px] font-semibold text-[#0E2A3B] shadow-sm hover:bg-[#FAF6EE] cursor-pointer"
+            >
+              <Layers className="h-3 w-3 text-[#FF5A36]" />
+              <span>{mapMode === "road" ? "Satelit" : "Peta"}</span>
+            </button>
+          </div>
+
+          {isDesktop && (
+            <div className="absolute right-2.5 top-2.5 z-[500] flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={resetRegionView}
-                title={`Reset tampilan peta ${mapDef.shortName}`}
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-[#071124]/90 text-white shadow hover:bg-sky-500 hover:text-[#041022] cursor-pointer"
+                onClick={() => setPinned((p) => !p)}
+                title={pinned ? "Lepas kunci ukuran" : "Kunci ukuran peta"}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border shadow-sm transition-colors cursor-pointer ${
+                  pinned
+                    ? "border-[#FF5A36] bg-[#FF5A36] text-white"
+                    : "border-[#0E2A3B]/15 bg-white/95 text-[#0E2A3B] hover:bg-[#FAF6EE]"
+                }`}
               >
-                <RotateCcw className="h-4 w-4" />
+                {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
               </button>
-
               <button
                 type="button"
-                onClick={() => setMapMode((m) => (m === "road" ? "satellite" : "road"))}
-                title="Ganti Peta Google / Satelit"
-                className="flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-[#071124]/90 px-3 text-xs font-bold text-white shadow hover:bg-sky-500 hover:text-[#041022] cursor-pointer"
+                onClick={() => {
+                  setLargeSize((l) => !l);
+                  setPinned(true);
+                }}
+                title={largeSize ? "Kecilkan peta" : "Perbesar peta"}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#0E2A3B]/15 bg-white/95 text-[#0E2A3B] shadow-sm hover:bg-[#FAF6EE] cursor-pointer"
               >
-                <Layers className="h-3.5 w-3.5 text-sky-400" />
-                <span>{mapMode === "road" ? "Satelit" : "Peta Jalan"}</span>
+                {largeSize ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
               </button>
-
-              {isDesktop && (
-                <button
-                  type="button"
-                  onClick={() => setWideModalOpen(false)}
-                  title="Kecilkan ke pojok"
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-[#071124]/90 text-slate-200 shadow hover:bg-white/20 cursor-pointer"
-                >
-                  <Minimize2 className="h-4 w-4" />
-                </button>
-              )}
             </div>
           )}
         </div>
 
-        {/* Confirm Guess Button */}
+        {/* Tactile Confirm Guess Button */}
         <button
           type="button"
           disabled={!guess || disabled || submitting}
-          onClick={() => {
-            setWideModalOpen(false);
-            onConfirmGuess();
-          }}
-          className={`mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl font-display text-xs sm:text-sm font-bold uppercase tracking-[0.1em] transition-all duration-150 ${
+          onClick={onConfirmGuess}
+          className={`mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#0E2A3B] font-display text-xs font-black uppercase tracking-[0.12em] transition-all duration-150 ${
             guess && !disabled && !submitting
-              ? "bg-gradient-to-r from-emerald-500 to-teal-400 text-[#041022] shadow-[0_0_24px_rgba(16,185,129,0.4)] hover:brightness-110 active:scale-[0.99] cursor-pointer"
-              : "border border-white/10 bg-white/[0.04] text-slate-400 cursor-not-allowed"
+              ? "bg-[#10B981] text-white shadow-[0_4px_0_#0E2A3B] hover:bg-[#059669] active:translate-y-[2px] cursor-pointer"
+              : "bg-[#FAF6EE]/90 text-[#64748B] shadow-[0_2px_0_#0E2A3B] cursor-not-allowed"
           }`}
         >
           {submitting ? (
-            <span>Memeriksa Tebakan...</span>
+            <span>Memeriksa...</span>
           ) : guess ? (
             <>
-              <Check className="h-4 w-4" strokeWidth={2.8} />
               <span>Tebak Lokasi</span>
               {isDesktop && (
-                <kbd className="rounded bg-[#041022]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-normal">
+                <kbd className="rounded bg-[#0E2A3B]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-normal text-white">
                   Space
                 </kbd>
               )}
             </>
           ) : (
-            <span>{isExpanded ? "Klik Peta untuk Taruh Pin" : "Klik Peta untuk Menebak"}</span>
+            <span>Taruh Pin di Peta</span>
           )}
         </button>
       </div>

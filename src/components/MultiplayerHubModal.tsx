@@ -168,23 +168,24 @@ export default function MultiplayerHubModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-[85] flex items-center justify-center bg-[#030714]/80 p-3 sm:p-5 backdrop-blur-md"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0E2A3B]/72 p-3 sm:p-5 backdrop-blur-[2px]"
         >
           <motion.div
-            initial={{ scale: 0.94, y: 16, opacity: 0 }}
+            initial={{ scale: 0.92, y: 18, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
-            exit={{ scale: 0.95, y: 10, opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            exit={{ scale: 0.94, y: 12, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-sky-400/25 bg-[#071124]/95 text-slate-100 shadow-[0_24px_80px_rgba(0,0,0,0.8)]"
+            className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[3px] border-[#0E2A3B] bg-[#FAF6EE] text-[#0E2A3B] shadow-[0_12px_0_#0E2A3B]"
           >
-            <div className="flex items-center justify-between border-b border-white/10 bg-[#050C1B] px-5 py-4">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b-2 border-[#0E2A3B]/12 bg-[#FFFDF9] px-5 py-4">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">
+                <h2 className="font-display text-xl font-black text-[#0E2A3B]">
                   Arena Online KakiGatal
                 </h2>
-                <p className="text-[11px] text-slate-400">
-                  Duel 1v1 (6.000 HP) atau Mabar 2–8 teman + Live Lobby Chat!
+                <p className="text-[11px] font-semibold text-[#4A6475]">
+                  Adu tajam 1v1 (Duel HP) atau Mabar seru 2–8 teman di lokasi yang sama!
                 </p>
               </div>
               <button
@@ -194,13 +195,14 @@ export default function MultiplayerHubModal({
                   onClose();
                 }}
                 aria-label="Tutup"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/12 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-white shadow-[0_2px_0_#0E2A3B] hover:bg-[#FFE8E0] cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={2.6} />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-b border-white/10 bg-[#050C1B]/60 px-5 py-3">
+            {/* Tabs */}
+            <div className="grid grid-cols-2 gap-2 border-b-2 border-[#0E2A3B]/10 bg-[#F3EDE0] px-5 py-3">
               <button
                 type="button"
                 onClick={() => {
@@ -208,13 +210,13 @@ export default function MultiplayerHubModal({
                   setTab("duel");
                   setError(null);
                 }}
-                className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold cursor-pointer ${
+                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-xs font-extrabold cursor-pointer ${
                   tab === "duel"
-                    ? "border-amber-400/60 bg-amber-400/20 text-white"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-white"
+                    ? "border-[#0E2A3B] bg-[#FF5A36] text-white shadow-[0_3px_0_#0E2A3B]"
+                    : "border-[#0E2A3B]/15 bg-white text-[#4A6475]"
                 }`}
               >
-                <Swords className="h-4 w-4 text-amber-300" />
+                <Swords className="h-4 w-4" />
                 <span>Duel 1v1 (6.000 HP)</span>
               </button>
               <button
@@ -224,40 +226,41 @@ export default function MultiplayerHubModal({
                   setTab("party");
                   setError(null);
                 }}
-                className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-bold cursor-pointer ${
+                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-xs font-extrabold cursor-pointer ${
                   tab === "party"
-                    ? "border-teal-400/60 bg-teal-500/20 text-white"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-white"
+                    ? "border-[#0E2A3B] bg-[#0EA5A4] text-white shadow-[0_3px_0_#0E2A3B]"
+                    : "border-[#0E2A3B]/15 bg-white text-[#4A6475]"
                 }`}
               >
-                <Users className="h-4 w-4 text-teal-300" />
+                <Users className="h-4 w-4" />
                 <span>Mabar Party (2–8 Pemain)</span>
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
               {!user && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#0E2A3B] bg-[#FFF3C4] p-4 shadow-[0_3px_0_#0E2A3B]">
                   <div>
-                    <div className="font-display text-sm font-bold text-amber-200">
+                    <div className="font-display text-sm font-black text-[#0E2A3B]">
                       Perlu akun singkat untuk main Online!
                     </div>
-                    <div className="text-xs text-slate-300">
-                      Daftar 5 detik pakai username & pilih karakter 3D-mu.
+                    <div className="text-xs font-medium text-[#4A6475]">
+                      Daftar 5 detik pakai username + avatar 3D-mu biar lawan bisa melihatmu.
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={onNeedAuth}
-                    className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#041022] cursor-pointer"
+                    className="rounded-xl border-2 border-[#0E2A3B] bg-[#FF5A36] px-4 py-2 text-xs font-extrabold text-white shadow-[0_2px_0_#0E2A3B] cursor-pointer"
                   >
                     Masuk / Daftar
                   </button>
                 </div>
               )}
 
+              {/* Map Picker for Duel / Mabar */}
               <div className="space-y-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#4A6475]">
                   Pilih Peta Arena
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -272,15 +275,15 @@ export default function MultiplayerHubModal({
                           audioEngine.playHover();
                           setMapId(id);
                         }}
-                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all cursor-pointer ${
+                        className={`flex items-center justify-between rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-all cursor-pointer ${
                           active
-                            ? "border-sky-400 bg-sky-500/20 text-white shadow-[0_0_14px_rgba(56,189,248,0.2)]"
-                            : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25"
+                            ? "border-[#0E2A3B] bg-[#FFB800] text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B]"
+                            : "border-[#0E2A3B]/15 bg-white text-[#4A6475] hover:border-[#0E2A3B]"
                         }`}
                       >
                         <span className="truncate">{m.name}</span>
                         {m.badge && (
-                          <span className="ml-1 shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                          <span className="ml-1 shrink-0 rounded bg-[#0E2A3B] px-1.5 py-0.5 text-[9px] font-black text-[#FFB800]">
                             {m.badge}
                           </span>
                         )}
@@ -296,14 +299,16 @@ export default function MultiplayerHubModal({
                     type="button"
                     disabled={busy}
                     onClick={handleQuickDuel}
-                    className="flex flex-col items-start gap-2 rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-500/25 to-orange-600/20 p-4 text-left text-white hover:brightness-110 cursor-pointer"
+                    className="flex flex-col items-start gap-2 rounded-2xl border-2 border-[#0E2A3B] bg-[#FF5A36] p-4 text-left text-white shadow-[0_5px_0_#0E2A3B] hover:bg-[#FF6B4A] active:translate-y-[2px] cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <Zap className="h-5 w-5 fill-amber-300 text-amber-300" />
-                      <span className="font-display text-base font-bold">Cari Lawan Cepat</span>
+                      <Zap className="h-5 w-5 fill-[#FFB800] text-[#FFB800]" />
+                      <span className="font-display text-base font-black">
+                        Cari Lawan Cepat
+                      </span>
                     </div>
-                    <p className="text-xs text-slate-300">
-                      Cocokkan lawan otomatis di {MAP_DEFINITIONS[mapId].shortName}. Mulai 6.000 HP, multiplier naik tiap ronde!
+                    <p className="text-xs font-medium text-white/90">
+                      Otomatis cocokkan lawan di peta {MAP_DEFINITIONS[mapId].shortName}. Mulai 6.000 HP, multiplier naik tiap ronde!
                     </p>
                   </button>
 
@@ -311,22 +316,24 @@ export default function MultiplayerHubModal({
                     type="button"
                     disabled={busy}
                     onClick={() => handleCreateRoom("duel", false)}
-                    className="flex flex-col items-start gap-2 rounded-2xl border border-white/15 bg-white/[0.04] p-4 text-left text-white hover:border-sky-400/45 cursor-pointer"
+                    className="flex flex-col items-start gap-2 rounded-2xl border-2 border-[#0E2A3B] bg-white p-4 text-left text-[#0E2A3B] shadow-[0_5px_0_#0E2A3B] hover:bg-[#FFF8E7] active:translate-y-[2px] cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <Swords className="h-5 w-5 text-sky-400" />
-                      <span className="font-display text-base font-bold">Buat Duel Privat</span>
+                      <Swords className="h-5 w-5 text-[#FF5A36]" />
+                      <span className="font-display text-base font-black">
+                        Buat Duel Privat (Kode)
+                      </span>
                     </div>
-                    <p className="text-xs text-slate-400">
-                      Dapatkan kode 6 huruf & link undangan untuk tantang temanmu 1v1!
+                    <p className="text-xs font-medium text-[#4A6475]">
+                      Dapatkan kode 6 huruf untuk tantang temanmu langsung 1 lawan 1!
                     </p>
                   </button>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-4">
+                <div className="rounded-2xl border-2 border-[#0E2A3B] bg-white p-4 space-y-4 shadow-[0_4px_0_#0E2A3B]">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-400 mb-1.5">
+                      <div className="text-[11px] font-extrabold uppercase text-[#4A6475] mb-1.5">
                         Jumlah Ronde
                       </div>
                       <div className="flex gap-1.5">
@@ -335,10 +342,10 @@ export default function MultiplayerHubModal({
                             key={r}
                             type="button"
                             onClick={() => setTotalRounds(r)}
-                            className={`flex-1 rounded-lg border py-1.5 font-mono text-xs font-bold cursor-pointer ${
+                            className={`flex-1 rounded-lg border-2 py-1.5 font-mono text-xs font-black cursor-pointer ${
                               totalRounds === r
-                                ? "border-teal-400 bg-teal-500/25 text-white"
-                                : "border-white/10 bg-[#050C1B] text-slate-400"
+                                ? "border-[#0E2A3B] bg-[#0E2A3B] text-[#FFB800]"
+                                : "border-[#0E2A3B]/15 bg-[#FAF6EE]"
                             }`}
                           >
                             {r}R
@@ -348,7 +355,7 @@ export default function MultiplayerHubModal({
                     </div>
 
                     <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-400 mb-1.5">
+                      <div className="text-[11px] font-extrabold uppercase text-[#4A6475] mb-1.5">
                         Waktu / Ronde
                       </div>
                       <div className="flex gap-1.5">
@@ -357,10 +364,10 @@ export default function MultiplayerHubModal({
                             key={s}
                             type="button"
                             onClick={() => setDurationSec(s)}
-                            className={`flex-1 rounded-lg border py-1.5 font-mono text-xs font-bold cursor-pointer ${
+                            className={`flex-1 rounded-lg border-2 py-1.5 font-mono text-xs font-black cursor-pointer ${
                               durationSec === s
-                                ? "border-teal-400 bg-teal-500/25 text-white"
-                                : "border-white/10 bg-[#050C1B] text-slate-400"
+                                ? "border-[#0E2A3B] bg-[#0E2A3B] text-[#FFB800]"
+                                : "border-[#0E2A3B]/15 bg-[#FAF6EE]"
                             }`}
                           >
                             {s}d
@@ -370,17 +377,17 @@ export default function MultiplayerHubModal({
                     </div>
 
                     <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-400 mb-1.5">
+                      <div className="text-[11px] font-extrabold uppercase text-[#4A6475] mb-1.5">
                         Visibilitas
                       </div>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
                           onClick={() => setIsPublic(true)}
-                          className={`flex-1 flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-bold cursor-pointer ${
+                          className={`flex-1 flex items-center justify-center gap-1 rounded-lg border-2 py-1.5 text-[11px] font-bold cursor-pointer ${
                             isPublic
-                              ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                              : "border-white/10 bg-[#050C1B] text-slate-400"
+                              ? "border-[#0E2A3B] bg-[#10B981] text-white"
+                              : "border-[#0E2A3B]/15 bg-[#FAF6EE]"
                           }`}
                         >
                           <Globe className="h-3 w-3" />
@@ -389,10 +396,10 @@ export default function MultiplayerHubModal({
                         <button
                           type="button"
                           onClick={() => setIsPublic(false)}
-                          className={`flex-1 flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-bold cursor-pointer ${
+                          className={`flex-1 flex items-center justify-center gap-1 rounded-lg border-2 py-1.5 text-[11px] font-bold cursor-pointer ${
                             !isPublic
-                              ? "border-sky-400 bg-sky-500/20 text-sky-200"
-                              : "border-white/10 bg-[#050C1B] text-slate-400"
+                              ? "border-[#0E2A3B] bg-[#0E2A3B] text-white"
+                              : "border-[#0E2A3B]/15 bg-[#FAF6EE]"
                           }`}
                         >
                           <Lock className="h-3 w-3" />
@@ -406,7 +413,7 @@ export default function MultiplayerHubModal({
                     type="button"
                     disabled={busy}
                     onClick={() => handleCreateRoom("party", isPublic)}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-sky-500 py-3 font-display text-sm font-bold text-[#041022] shadow-lg hover:brightness-110 cursor-pointer"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#0E2A3B] bg-[#0EA5A4] py-3 font-display text-sm font-black text-white shadow-[0_4px_0_#0E2A3B] hover:bg-[#0D9488] active:translate-y-[2px] cursor-pointer"
                   >
                     <Plus className="h-4 w-4" strokeWidth={2.8} />
                     <span>Buat Room Mabar ({MAP_DEFINITIONS[mapId].shortName})</span>
@@ -414,8 +421,9 @@ export default function MultiplayerHubModal({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              {/* Join by Room Code */}
+              <div className="rounded-2xl border-2 border-[#0E2A3B]/20 bg-white p-4 space-y-2.5">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-[#0E2A3B]">
                   Gabung Room dengan Kode
                 </div>
                 <div className="flex gap-2">
@@ -425,13 +433,13 @@ export default function MultiplayerHubModal({
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                     placeholder="KODE 6 HURUF (MISAL: KG7X4P)"
                     maxLength={8}
-                    className="flex-1 rounded-xl border border-white/15 bg-[#040916] px-4 py-2.5 font-mono text-sm font-bold uppercase tracking-widest text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    className="flex-1 rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE] px-4 py-2.5 font-mono text-sm font-black uppercase tracking-widest text-[#0E2A3B] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#0EA5A4]"
                   />
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleJoinByCode()}
-                    className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2.5 font-display text-xs font-bold text-[#041022] hover:bg-sky-400 cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-xl border-2 border-[#0E2A3B] bg-[#FFB800] px-4 py-2.5 font-display text-xs font-black text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFC933] active:translate-y-[1px] cursor-pointer"
                   >
                     <LogIn className="h-4 w-4" />
                     <span>Gabung</span>
@@ -440,20 +448,21 @@ export default function MultiplayerHubModal({
               </div>
 
               {error && (
-                <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-3.5 py-2.5 text-xs font-semibold text-red-200">
+                <div className="rounded-xl border-2 border-[#DC2626] bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-bold text-[#991B1B]">
                   {error}
                 </div>
               )}
 
+              {/* Open Public Rooms */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#4A6475]">
                     Room Publik Terbuka ({openRooms.length})
                   </span>
                   <button
                     type="button"
                     onClick={loadOpenRooms}
-                    className="flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:underline cursor-pointer"
+                    className="flex items-center gap-1 text-[11px] font-bold text-[#0EA5A4] hover:underline cursor-pointer"
                   >
                     <RefreshCw className="h-3 w-3" />
                     <span>Refresh</span>
@@ -461,8 +470,8 @@ export default function MultiplayerHubModal({
                 </div>
 
                 {openRooms.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-5 text-center text-xs text-slate-400">
-                    Belum ada room publik yang menunggu — buat room baru dan bagikan kodenya!
+                  <div className="rounded-xl border-2 border-dashed border-[#0E2A3B]/20 bg-white/60 px-4 py-5 text-center text-xs font-semibold text-[#64748B]">
+                    Belum ada room publik yang menunggu — buat room baru di atas dan bagikan kodenya!
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -471,25 +480,25 @@ export default function MultiplayerHubModal({
                         key={r.code}
                         type="button"
                         onClick={() => handleJoinByCode(r.code)}
-                        className="flex items-center justify-between rounded-xl border border-white/12 bg-white/[0.04] p-3 text-left hover:border-sky-400/50 cursor-pointer"
+                        className="flex items-center justify-between rounded-xl border-2 border-[#0E2A3B] bg-white p-3 text-left shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFF8E7] cursor-pointer"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <AvatarPortrait config={r.hostAvatar} size={36} alt={r.hostUsername} />
                           <div className="min-w-0">
-                            <div className="truncate font-display text-xs font-bold text-white">
+                            <div className="truncate font-display text-xs font-black text-[#0E2A3B]">
                               {r.hostUsername}
                             </div>
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] font-bold text-[#4A6475]">
                               {r.roomType === "duel" ? "Duel 1v1" : "Mabar"} ·{" "}
                               {MAP_DEFINITIONS[r.mapId]?.shortName || r.mapId}
                             </div>
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-mono text-xs font-bold text-amber-300">
+                          <div className="font-mono text-xs font-black text-[#FF5A36]">
                             {r.code}
                           </div>
-                          <div className="font-mono text-[10px] text-teal-300">
+                          <div className="font-mono text-[10px] font-bold text-[#0EA5A4]">
                             {r.playerCount}/{r.maxPlayers}
                           </div>
                         </div>

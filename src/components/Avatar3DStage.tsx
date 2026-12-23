@@ -78,65 +78,51 @@ export default function Avatar3DStage({
     renderer.setClearColor(0x000000, 0);
     container.appendChild(renderer.domElement);
 
-    // Cinematic studio + Space-Ozone blue rim lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.72));
+    // Clean sunlit studio lighting (crisp, natural, zero neon glow)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    scene.add(new THREE.HemisphereLight(0xfffbeb, 0xdbeafe, 0.78));
 
-    const key = new THREE.DirectionalLight(0xfff7ed, 1.32);
+    const key = new THREE.DirectionalLight(0xfffaf0, 1.25);
     key.position.set(5, 10, 6);
     scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.52);
     fill.position.set(-6, 4, 4);
     scene.add(fill);
 
-    const ozoneRim = new THREE.DirectionalLight(0x38bdf8, 1.15);
-    ozoneRim.position.set(0, 5, -7);
-    scene.add(ozoneRim);
+    const rim = new THREE.DirectionalLight(0xfde68a, 0.45);
+    rim.position.set(0, 5, -7);
+    scene.add(rim);
 
-    // Sleek Luminous Sci-Fi / Explorer Hologram Plinth (zero harsh dark box edges!)
+    // Simple, clean sunlit pedestal disc
     const pedestalGroup = new THREE.Group();
     const pedGeos: THREE.BufferGeometry[] = [];
     const pedMats: THREE.Material[] = [];
 
     if (showPedestal) {
-      const baseGeo = new THREE.CylinderGeometry(1.02, 1.16, 0.14, 48);
+      const baseGeo = new THREE.CylinderGeometry(1.02, 1.12, 0.14, 48);
       const baseMat = new THREE.MeshStandardMaterial({
-        color: 0x0f172a,
-        roughness: 0.45,
-        metalness: 0.35,
+        color: 0xffffff,
+        roughness: 0.72,
+        metalness: 0.05,
       });
       const baseMesh = new THREE.Mesh(baseGeo, baseMat);
       baseMesh.position.y = -0.07;
       pedestalGroup.add(baseMesh);
 
-      const ringGeo = new THREE.TorusGeometry(1.03, 0.026, 12, 64);
+      const ringGeo = new THREE.TorusGeometry(1.02, 0.022, 12, 64);
       const ringMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.9,
-        roughness: 0.25,
-        metalness: 0.4,
+        color: 0xff5a36,
+        roughness: 0.45,
+        metalness: 0.1,
       });
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.rotation.x = Math.PI / 2;
       ringMesh.position.y = 0.004;
       pedestalGroup.add(ringMesh);
 
-      const innerRingGeo = new THREE.TorusGeometry(0.72, 0.012, 8, 48);
-      const innerRingMat = new THREE.MeshStandardMaterial({
-        color: 0xf59e0b,
-        emissive: 0xd97706,
-        emissiveIntensity: 0.55,
-        roughness: 0.3,
-      });
-      const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
-      innerRing.rotation.x = Math.PI / 2;
-      innerRing.position.y = 0.008;
-      pedestalGroup.add(innerRing);
-
-      pedGeos.push(baseGeo, ringGeo, innerRingGeo);
-      pedMats.push(baseMat, ringMat, innerRingMat);
+      pedGeos.push(baseGeo, ringGeo);
+      pedMats.push(baseMat, ringMat);
       scene.add(pedestalGroup);
     }
 
