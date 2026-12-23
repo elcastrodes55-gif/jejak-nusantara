@@ -30,12 +30,12 @@ export default function AudioControls() {
       onClick={toggleAll}
       title={anyOn ? "Senyapkan suara" : "Aktifkan suara"}
       aria-label={anyOn ? "Senyapkan suara" : "Aktifkan suara"}
-      className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#0E2A3B] bg-[#FAF6EE]/95 text-[#0E2A3B] shadow-[0_3px_0_#0E2A3B] hover:bg-[#FFB800] active:translate-y-[1px] transition-colors cursor-pointer"
+      className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/25 bg-[#071124]/85 text-slate-100 backdrop-blur-md shadow-lg hover:border-sky-400/70 hover:bg-sky-500/20 active:scale-95 transition-all cursor-pointer"
     >
       {anyOn ? (
-        <Volume2 className="h-4 w-4 text-[#0E2A3B]" strokeWidth={2.5} />
+        <Volume2 className="h-4 w-4 text-sky-300" strokeWidth={2.3} />
       ) : (
-        <VolumeX className="h-4 w-4 text-[#94A3B8]" strokeWidth={2.5} />
+        <VolumeX className="h-4 w-4 text-slate-500" strokeWidth={2.3} />
       )}
     </button>
   );

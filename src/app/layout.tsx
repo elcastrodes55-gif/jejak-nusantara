@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Fredoka, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -8,7 +8,7 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const fredoka = Fredoka({
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
   variable: "--font-space",
@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KakiGatal — Petualangan Tebak Lokasi 360° Indonesia",
+  title: "KakiGatal — Eksplorasi Tebak Lokasi 360° Indonesia",
   description:
-    "Jelajahi jalanan 360° Google Street View Indonesia, kustomisasi Avatar 3D, panjat Leaderboard, Mabar Party, dan Duel 1v1 — dari Manado, Sulawesi Utara sampai seluruh Nusantara!",
+    "Jelajahi jalanan 360° Google Street View Indonesia, pilih karakter Sulut Voxel 3D, panjat Leaderboard, Mabar + Lobby Chat, dan Duel 1v1!",
 };
 
 export const viewport: Viewport = {
@@ -32,7 +32,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#FAF6EE",
+  themeColor: "#040814",
 };
 
 export default function RootLayout({
@@ -43,9 +43,9 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${plusJakarta.variable} ${fredoka.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakarta.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="antialiased selection:bg-[#FFB800]/40 selection:text-[#0E2A3B]">
+      <body className="antialiased selection:bg-sky-400/30 selection:text-white">
         {children}
       </body>
     </html>

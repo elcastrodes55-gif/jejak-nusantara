@@ -1,188 +1,143 @@
-export type AvatarHat =
-  | "explorer"
-  | "bucket"
-  | "cap"
-  | "kopiah"
-  | "udeng"
-  | "headphones"
-  | "none";
+export type VoxelCharacterId = "peks" | "kabasaran" | "pala";
 
 export type AvatarEyewear = "none" | "shades" | "round" | "visor";
 
-export type AvatarExpression = "happy" | "wink" | "cool" | "excited";
-
 export interface AvatarConfig {
+  character: VoxelCharacterId;
   skin: string;
-  hat: AvatarHat;
-  eyewear: AvatarEyewear;
   outfit: string;
   accent: string;
-  backpack: string;
-  expression: AvatarExpression;
+  eyewear: AvatarEyewear;
+  pose: 0 | 1 | 2;
 }
 
+export interface CharacterMeta {
+  id: VoxelCharacterId;
+  name: string;
+  badge: string;
+  tagline: string;
+  defaultSkin: string;
+  defaultOutfit: string;
+  defaultAccent: string;
+  anims: [string, string, string];
+}
+
+export const CHARACTER_CATALOG: Record<VoxelCharacterId, CharacterMeta> = {
+  peks: {
+    id: "peks",
+    name: "Peks",
+    badge: "Tongkrongan Sulut",
+    tagline: "Rambut jabrik, kaus gelap sobek, skinny jeans belel, sneakers & katana voxel.",
+    defaultSkin: "#E0AA7B",
+    defaultOutfit: "#1F2229",
+    defaultAccent: "#DC2626",
+    anims: ["Santai Tongkrongan", "Pamer Katana", "Gaya Tantang"],
+  },
+  kabasaran: {
+    id: "kabasaran",
+    name: "Kabasaran",
+    badge: "Prajurit Adat Minahasa",
+    tagline: "Tenun merah-emas, 9 bulu ayam fisika dinamis, kalung taring, santi & kelung.",
+    defaultSkin: "#C98A5B",
+    defaultOutfit: "#B91C1C",
+    defaultAccent: "#F59E0B",
+    anims: ["Siaga Perang", "Tari Cakalele", "Pekik Adat"],
+  },
+  pala: {
+    id: "pala",
+    name: "Pala",
+    badge: "Kepala Lingkungan",
+    tagline: "Kumis tebal, polo navy + pulpen di saku, sandal bapak & clipboard data warga.",
+    defaultSkin: "#D99E70",
+    defaultOutfit: "#1B2E4B",
+    defaultAccent: "#2563EB",
+    anims: ["Cek Data Warga", "Catat & Tunjuk", "Sapa Ramah"],
+  },
+};
+
+export const CHARACTER_LIST: VoxelCharacterId[] = ["peks", "kabasaran", "pala"];
+
 export const DEFAULT_AVATAR: AvatarConfig = {
-  skin: "#F3C49B",
-  hat: "explorer",
+  character: "peks",
+  skin: "#E0AA7B",
+  outfit: "#1F2229",
+  accent: "#DC2626",
   eyewear: "none",
-  outfit: "#FF5A36",
-  accent: "#FFB800",
-  backpack: "#13425B",
-  expression: "happy",
+  pose: 0,
 };
 
 export const AVATAR_SKIN_TONES = [
-  { id: "porcelain", label: "Cerah", hex: "#FBE0C8" },
-  { id: "warm", label: "Kuning Langsat", hex: "#F3C49B" },
-  { id: "tan", label: "Sawo Matang", hex: "#D69C6F" },
-  { id: "golden", label: "Keemasan", hex: "#B87A4B" },
-  { id: "deep", label: "Eksotis", hex: "#855233" },
+  { id: "porcelain", label: "Cerah", hex: "#F5D0B5" },
+  { id: "warm", label: "Kuning Langsat", hex: "#E0AA7B" },
+  { id: "tan", label: "Sawo Matang", hex: "#D99E70" },
+  { id: "golden", label: "Eksotis", hex: "#C98A5B" },
+  { id: "deep", label: "Gelap", hex: "#9E633C" },
 ];
 
 export const AVATAR_OUTFIT_COLORS = [
-  { id: "coral", label: "Koral", hex: "#FF5A36" },
-  { id: "ocean", label: "Samudra", hex: "#0EA5A4" },
-  { id: "mango", label: "Mangga", hex: "#F59E0B" },
-  { id: "navy", label: "Bahari", hex: "#1E40AF" },
-  { id: "emerald", label: "Tropis", hex: "#10B981" },
-  { id: "berry", label: "Beri", hex: "#E11D48" },
-  { id: "indigo", label: "Senja", hex: "#6366F1" },
-  { id: "slate", label: "Batu", hex: "#334155" },
+  { id: "charcoal", label: "Arang", hex: "#1F2229" },
+  { id: "crimson", label: "Merah Adat", hex: "#B91C1C" },
+  { id: "navy", label: "Polo Navy", hex: "#1B2E4B" },
+  { id: "emerald", label: "Zamrud", hex: "#0F766E" },
+  { id: "cobalt", label: "Biru Ozon", hex: "#1D4ED8" },
+  { id: "amber", label: "Kuning Emas", hex: "#B45309" },
+  { id: "purple", label: "Ungu Malam", hex: "#5B21B6" },
+  { id: "olive", label: "Rimbo", hex: "#3F6212" },
 ];
 
 export const AVATAR_ACCENT_COLORS = [
-  { id: "gold", label: "Emas", hex: "#FFB800" },
-  { id: "cream", label: "Krem", hex: "#FFF3D6" },
-  { id: "mint", label: "Mint", hex: "#34D399" },
-  { id: "coral", label: "Koral", hex: "#FF6B4A" },
-  { id: "sky", label: "Langit", hex: "#38BDF8" },
-  { id: "navy", label: "Navy", hex: "#13425B" },
-];
-
-export const AVATAR_HATS: { id: AvatarHat; label: string }[] = [
-  { id: "explorer", label: "Topi Petualang" },
-  { id: "bucket", label: "Bucket Hat" },
-  { id: "cap", label: "Topi Santai" },
-  { id: "kopiah", label: "Peci Nusantara" },
-  { id: "udeng", label: "Ikat Kepala" },
-  { id: "headphones", label: "Headphone" },
-  { id: "none", label: "Tanpa Topi" },
+  { id: "red", label: "Merah", hex: "#DC2626" },
+  { id: "gold", label: "Emas", hex: "#F59E0B" },
+  { id: "cyan", label: "Ozon", hex: "#38BDF8" },
+  { id: "emerald", label: "Hijau", hex: "#10B981" },
+  { id: "royal", label: "Biru", hex: "#2563EB" },
+  { id: "white", label: "Putih", hex: "#F8FAFC" },
 ];
 
 export const AVATAR_EYEWEAR: { id: AvatarEyewear; label: string }[] = [
   { id: "none", label: "Polos" },
   { id: "shades", label: "Kacamata Hitam" },
   { id: "round", label: "Kacamata Bulat" },
-  { id: "visor", label: "Visor Sport" },
-];
-
-export const AVATAR_EXPRESSIONS: { id: AvatarExpression; label: string }[] = [
-  { id: "happy", label: "Ceria" },
-  { id: "excited", label: "Antusias" },
-  { id: "wink", label: "Kedip" },
-  { id: "cool", label: "Santai" },
-];
-
-export const AVATAR_PRESETS: { name: string; config: AvatarConfig }[] = [
-  {
-    name: "Petualang Koral",
-    config: {
-      skin: "#F3C49B",
-      hat: "explorer",
-      eyewear: "none",
-      outfit: "#FF5A36",
-      accent: "#FFB800",
-      backpack: "#13425B",
-      expression: "happy",
-    },
-  },
-  {
-    name: "Anak Pantai Manado",
-    config: {
-      skin: "#D69C6F",
-      hat: "bucket",
-      eyewear: "shades",
-      outfit: "#0EA5A4",
-      accent: "#FFB800",
-      backpack: "#FF5A36",
-      expression: "cool",
-    },
-  },
-  {
-    name: "Penjelajah Nusantara",
-    config: {
-      skin: "#D69C6F",
-      hat: "kopiah",
-      eyewear: "round",
-      outfit: "#1E40AF",
-      accent: "#FFF3D6",
-      backpack: "#F59E0B",
-      expression: "happy",
-    },
-  },
-  {
-    name: "Pendaki Minahasa",
-    config: {
-      skin: "#B87A4B",
-      hat: "udeng",
-      eyewear: "none",
-      outfit: "#10B981",
-      accent: "#FFB800",
-      backpack: "#13425B",
-      expression: "excited",
-    },
-  },
-  {
-    name: "Streamer Keliling",
-    config: {
-      skin: "#FBE0C8",
-      hat: "headphones",
-      eyewear: "visor",
-      outfit: "#E11D48",
-      accent: "#38BDF8",
-      backpack: "#334155",
-      expression: "wink",
-    },
-  },
+  { id: "visor", label: "Visor Cyber" },
 ];
 
 export function sanitizeAvatar(raw: unknown): AvatarConfig {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_AVATAR };
   const obj = raw as Record<string, unknown>;
-  const validHat = AVATAR_HATS.some((h) => h.id === obj.hat)
-    ? (obj.hat as AvatarHat)
-    : DEFAULT_AVATAR.hat;
-  const validEye = AVATAR_EYEWEAR.some((e) => e.id === obj.eyewear)
+  const charId: VoxelCharacterId =
+    obj.character === "peks" || obj.character === "kabasaran" || obj.character === "pala"
+      ? obj.character
+      : "peks";
+  const meta = CHARACTER_CATALOG[charId];
+  const validEye: AvatarEyewear = AVATAR_EYEWEAR.some((e) => e.id === obj.eyewear)
     ? (obj.eyewear as AvatarEyewear)
-    : DEFAULT_AVATAR.eyewear;
-  const validExp = AVATAR_EXPRESSIONS.some((e) => e.id === obj.expression)
-    ? (obj.expression as AvatarExpression)
-    : DEFAULT_AVATAR.expression;
-
+    : "none";
+  const poseNum = Number(obj.pose);
+  const validPose: 0 | 1 | 2 = poseNum === 1 ? 1 : poseNum === 2 ? 2 : 0;
   const hex = (v: unknown, fallback: string) =>
     typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v) ? v : fallback;
 
   return {
-    skin: hex(obj.skin, DEFAULT_AVATAR.skin),
-    hat: validHat,
+    character: charId,
+    skin: hex(obj.skin, meta.defaultSkin),
+    outfit: hex(obj.outfit, meta.defaultOutfit),
+    accent: hex(obj.accent, meta.defaultAccent),
     eyewear: validEye,
-    outfit: hex(obj.outfit, DEFAULT_AVATAR.outfit),
-    accent: hex(obj.accent, DEFAULT_AVATAR.accent),
-    backpack: hex(obj.backpack, DEFAULT_AVATAR.backpack),
-    expression: validExp,
+    pose: validPose,
   };
 }
 
 export function randomAvatar(): AvatarConfig {
   const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+  const character = pick(CHARACTER_LIST);
+  const meta = CHARACTER_CATALOG[character];
   return {
+    character,
     skin: pick(AVATAR_SKIN_TONES).hex,
-    hat: pick(AVATAR_HATS).id,
+    outfit: Math.random() > 0.4 ? meta.defaultOutfit : pick(AVATAR_OUTFIT_COLORS).hex,
+    accent: Math.random() > 0.4 ? meta.defaultAccent : pick(AVATAR_ACCENT_COLORS).hex,
     eyewear: pick(AVATAR_EYEWEAR).id,
-    outfit: pick(AVATAR_OUTFIT_COLORS).hex,
-    accent: pick(AVATAR_ACCENT_COLORS).hex,
-    backpack: pick(AVATAR_OUTFIT_COLORS).hex,
-    expression: pick(AVATAR_EXPRESSIONS).id,
+    pose: pick([0, 1, 2] as const),
   };
 }
 

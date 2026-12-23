@@ -32,9 +32,9 @@ export default function AvatarPortrait({
       style={{
         width: size,
         height: size,
-        background: `radial-gradient(circle at 30% 25%, ${safe.accent}45, ${safe.outfit}30 60%, #0E2A3B 100%)`,
+        background: `radial-gradient(circle at 30% 22%, rgba(56,189,248,0.42), ${safe.outfit}88 65%, #070D1A 100%)`,
       }}
-      className={`relative shrink-0 overflow-hidden rounded-full border-2 border-white/80 shadow-sm flex items-center justify-center ${className}`}
+      className={`relative shrink-0 overflow-hidden rounded-full border border-sky-300/40 shadow-[0_0_12px_rgba(56,189,248,0.22)] flex items-center justify-center ${className}`}
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -43,12 +43,12 @@ export default function AvatarPortrait({
           alt={alt}
           width={size}
           height={size}
-          className="h-full w-full object-cover scale-110"
+          className="h-full w-full object-cover scale-115"
           draggable={false}
         />
       ) : (
         <span
-          className="h-3/5 w-3/5 rounded-full"
+          className="h-3/5 w-3/5 rounded-sm"
           style={{ backgroundColor: safe.skin }}
         />
       )}
