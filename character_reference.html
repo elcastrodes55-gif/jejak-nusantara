@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sulut Voxel 3D Studio — Peks, Kabasaran &amp; Pala</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #e9ecf1;
+      color: #0f172a;
+      user-select: none;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #viewport:active { cursor: grabbing; }
+
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.80);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.14);
+    }
+    body.dark-ui .glass-panel {
+      background: rgba(15, 23, 42, 0.76);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
+    }
+    body.dark-ui .muted-text { color: #94a3b8; }
+    .muted-text { color: #64748b; }
+
+    .pill-btn { transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+    .pill-btn:active { transform: scale(0.96); }
+
+    .active-char {
+      background: #0f172a;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    }
+    body.dark-ui .active-char {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+
+    .active-anim {
+      background: #dc2626;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+    }
+
+    .active-tool {
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #toast { transition: opacity 0.25s ease, transform 0.25s ease; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Top Header & Character Switcher -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-600 to-amber-500 flex items-center justify-center text-white font-extrabold text-xs shadow-sm shrink-0">
+        SU
+      </div>
+      <div class="leading-tight">
+        <div class="font-bold text-xs sm:text-sm tracking-tight">Sulut Voxel 3D</div>
+        <div class="text-[10px] sm:text-[11px] muted-text">Preview 360° • Rig Lentur</div>
+      </div>
+    </div>
+
+    <nav class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar max-w-full" aria-label="Pilih Karakter">
+      <button type="button" data-char="peks" class="char-btn pill-btn active-char px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap">1. Peks</button>
+      <button type="button" data-char="kabasaran" class="char-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap hover:bg-black/5">2. Kabasaran</button>
+      <button type="button" data-char="pala" class="char-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap hover:bg-black/5">3. Pala</button>
+      <button type="button" data-char="trio" class="char-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap hover:bg-black/5">Trio</button>
+    </nav>
+
+    <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto">
+      <button type="button" id="btn-export-glb" class="pill-btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shadow-sm">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Export .GLB</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Character Info Card -->
+  <aside id="info-card" class="fixed left-3 top-[68px] sm:top-20 z-10 w-60 sm:w-64 glass-panel rounded-2xl p-3 pointer-events-auto hidden md:block">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <span id="info-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-500/15 text-red-600">Tongkrongan Sulut</span>
+      <span id="info-joints" class="text-[10px] font-mono muted-text">11 Sendi Aktif</span>
+    </div>
+    <h2 id="info-title" class="font-extrabold text-sm sm:text-base tracking-tight">Peks</h2>
+    <p id="info-desc" class="text-[11px] leading-relaxed muted-text mt-1">
+      Anak tongkrongan berambut jabrik, kaus gelap sobek, skinny jeans belel, sneakers, dan katana voxel.
+    </p>
+    <div id="info-tags" class="flex flex-wrap gap-1 mt-2.5"></div>
+  </aside>
+
+  <!-- Bottom Control Dock -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+      <span class="text-[10px] font-bold uppercase tracking-wider muted-text px-2 hidden sm:inline">Animasi:</span>
+      <button type="button" data-anim="0" class="anim-btn pill-btn active-anim px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap">Santai Tongkrongan</button>
+      <button type="button" data-anim="1" class="anim-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap hover:bg-black/5">Pamer Katana</button>
+      <button type="button" data-anim="2" class="anim-btn pill-btn px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap hover:bg-black/5">Gaya Tantang</button>
+    </div>
+
+    <div class="glass-panel rounded-2xl px-2 py-1.5 flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto max-w-full">
+      <button type="button" id="btn-turntable" class="pill-btn active-tool px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span id="turntable-label">Putar 360°: ON</span>
+      </button>
+
+      <div class="w-px h-5 bg-slate-400/25 hidden sm:block"></div>
+
+      <div class="flex items-center gap-1">
+        <span class="text-[10px] font-bold uppercase tracking-wider muted-text px-1 hidden sm:inline">Cahaya:</span>
+        <button type="button" data-light="studio" class="light-btn pill-btn active-char px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap">Studio</button>
+        <button type="button" data-light="sunset" class="light-btn pill-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap hover:bg-black/5">Senja Manado</button>
+        <button type="button" data-light="dramatic" class="light-btn pill-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap hover:bg-black/5">Obor Adat</button>
+        <button type="button" data-light="daylight" class="light-btn pill-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap hover:bg-black/5">Siang Tropis</button>
+      </div>
+
+      <div class="w-px h-5 bg-slate-400/25 hidden sm:block"></div>
+
+      <button type="button" id="btn-rig" class="pill-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold hover:bg-black/5 whitespace-nowrap">Sendi Rig</button>
+      <button type="button" id="btn-reset-cam" class="pill-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold hover:bg-black/5 whitespace-nowrap">Reset Cam</button>
+    </div>
+  </footer>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 opacity-0 pointer-events-none translate-y-1 glass-panel px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+    <span id="toast-msg">Siap</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const CHAR_META = {
+        peks: {
+          title: 'Peks',
+          badge: 'Tongkrongan Sulut',
+          joints: '11 Sendi Lentur',
+          desc: 'Anak nakal tongkrongan berambut jabrik, kaus gelap sobek-sobek, celana skinny jeans belel, sneakers, dan katana voxel.',
+          tags: ['Rambut Jabrik', 'Kaus Sobek', 'Skinny Jeans', 'Katana Voxel'],
+          anims: ['Santai Tongkrongan', 'Pamer Katana', 'Gaya Tantang']
+        },
+        kabasaran: {
+          title: 'Kabasaran',
+          badge: 'Prajurit Adat Minahasa',
+          joints: '11 Sendi + 9 Bulu Dinamis',
+          desc: 'Prajurit adat Minahasa berbaju tenun merah emas-hitam, hiasan kepala bulu ayam dinamis, kalung tengkorak leluhur & taring, membawa santi & kelung.',
+          tags: ['Bulu Ayam Fisika', 'Tenun Merah Emas', 'Santi & Kelung', 'Kalung Taring'],
+          anims: ['Siaga Perang', 'Tari Cakalele', 'Pekik Adat']
+        },
+        pala: {
+          title: 'Pala (Kepala Lingkungan)',
+          badge: 'Tokoh Lingkungan Sulut',
+          joints: '11 Sendi Lentur',
+          desc: 'Kepala lingkungan berkumis tebal, baju polo navy rapi dengan pulpen di saku, ikat pinggang, jeans panjang, sandal, dan clipboard data warga.',
+          tags: ['Kumis Tebal', 'Polo Navy + Pulpen', 'Sandal Bapak', 'Clipboard'],
+          anims: ['Cek Data Warga', 'Catat & Tunjuk', 'Sapa Ramah']
+        },
+        trio: {
+          title: 'Trio Identitas Sulut',
+          badge: 'Lineup 3 Karakter',
+          joints: '33 Sendi + Bulu Dinamis',
+          desc: 'Peks, Kabasaran, dan Pala tampil bersamaan dalam satu panggung 360° untuk perbandingan proporsi, siluet, dan gaya animasi.',
+          tags: ['Peks', 'Kabasaran', 'Pala', 'Export Trio .GLB'],
+          anims: ['Pose Khas', 'Aksi Utama', 'Ekspresi Puncak']
+        }
+      };
+
+      const LIGHT_PRESETS = {
+        studio: {
+          bg: 0xe9ecf1, fog: 0xe9ecf1, darkUI: false,
+          ambient: [0xffffff, 0.55], hemi: [0xf8fafc, 0xcbd5e1, 0.55],
+          key: [0xfff8ee, 1.05, [6, 11, 7]], fill: [0xdbeafe, 0.48, [-7, 5, 4]], rim: [0xfef3c7, 0.55, [0, 7, -8]],
+          plinthColor: 0xf1f5f9, ringColor: 0xdc2626
+        },
+        sunset: {
+          bg: 0x2b1e2e, fog: 0x2b1e2e, darkUI: true,
+          ambient: [0xffb48a, 0.35], hemi: [0xfb923c, 0x312e81, 0.52],
+          key: [0xff7b39, 1.45, [8, 6, 6]], fill: [0x6366f1, 0.55, [-7, 4, 4]], rim: [0xfde047, 0.9, [-3, 7, -7]],
+          plinthColor: 0x3b2c3f, ringColor: 0xf59e0b
+        },
+        dramatic: {
+          bg: 0x0f1219, fog: 0x0f1219, darkUI: true,
+          ambient: [0x94a3b8, 0.22], hemi: [0x334155, 0x090d16, 0.35],
+          key: [0xff9a3c, 1.55, [4, 8, 6]], fill: [0x38bdf8, 0.38, [-7, 3, 2]], rim: [0xef4444, 1.15, [0, 6, -7]],
+          plinthColor: 0x1e2433, ringColor: 0xef4444
+        },
+        daylight: {
+          bg: 0xdbeafe, fog: 0xdbeafe, darkUI: false,
+          ambient: [0xffffff, 0.65], hemi: [0x7dd3fc, 0x86efac, 0.62],
+          key: [0xfffef0, 1.18, [7, 13, 6]], fill: [0xbae6fd, 0.42, [-6, 6, 5]], rim: [0xffffff, 0.45, [1, 8, -7]],
+          plinthColor: 0xe2e8f0, ringColor: 0x0284c7
+        }
+      };
+
+      function makePixelTexture(w, h, drawFn) {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        drawFn(ctx, w, h);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function seededRand(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return function () {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function makeNoiseMat(baseHex, variance, seed, roughness) {
+        const base = new THREE.Color(baseHex);
+        const rng = seededRand(seed || 101);
+        const tex = makePixelTexture(16, 16, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const d = (rng() - 0.5) * variance;
+              const c = base.clone().offsetHSL(0, 0, d);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: roughness !== undefined ? roughness : 0.78, metalness: 0.04 });
+      }
+
+      function makeDistressedJeansMat() {
+        const rng = seededRand(404);
+        const tex = makePixelTexture(16, 24, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const fade = (y > 6 && y < 17 && x > 3 && x < 12) ? 0.10 : 0;
+              const seam = (x === 0 || x === w - 1) ? -0.06 : 0;
+              const grain = (rng() - 0.5) * 0.09;
+              const c = new THREE.Color(0x3a5878).offsetHSL(0, -fade * 0.4, fade + seam + grain);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+          ctx.fillStyle = '#e0ac7e'; ctx.fillRect(4, 11, 8, 3);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillRect(3, 11, 10, 1); ctx.fillRect(5, 13, 6, 1);
+          ctx.fillStyle = '#94a3b8'; ctx.fillRect(4, 10, 8, 1);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillRect(5, 6, 5, 1);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0.02 });
+      }
+
+      function makeRippedTeeMat() {
+        const rng = seededRand(505);
+        const tex = makePixelTexture(16, 16, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const d = (rng() - 0.5) * 0.05;
+              const c = new THREE.Color(0x1f2229).offsetHSL(0, 0, d);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+          ctx.fillStyle = '#d9a173'; ctx.fillRect(3, 11, 3, 2); ctx.fillRect(10, 5, 3, 1);
+          ctx.fillStyle = '#475569'; ctx.fillRect(2, 10, 4, 1); ctx.fillRect(10, 4, 3, 1); ctx.fillRect(11, 13, 3, 2);
+          ctx.fillStyle = '#334155'; ctx.fillRect(5, 4, 6, 1); ctx.fillRect(6, 6, 4, 1);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 });
+      }
+
+      function makeKabasaranTenunMat() {
+        const rng = seededRand(707);
+        const tex = makePixelTexture(16, 16, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const d = (rng() - 0.5) * 0.05;
+              const c = new THREE.Color(0xb91c1c).offsetHSL(0, 0, d);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+          ctx.fillStyle = '#18181b'; ctx.fillRect(0, 2, 16, 2); ctx.fillRect(0, 12, 16, 2);
+          ctx.fillStyle = '#f59e0b';
+          for (let x = 0; x < 16; x += 2) {
+            ctx.fillRect(x, 2, 1, 1); ctx.fillRect(x + 1, 3, 1, 1);
+            ctx.fillRect(x, 12, 1, 1); ctx.fillRect(x + 1, 13, 1, 1);
+          }
+          const drawDiamond = (cx, cy) => {
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(cx, cy - 2, 1, 1); ctx.fillRect(cx - 1, cy - 1, 3, 1);
+            ctx.fillRect(cx - 2, cy, 5, 1); ctx.fillRect(cx - 1, cy + 1, 3, 1); ctx.fillRect(cx, cy + 2, 1, 1);
+            ctx.fillStyle = '#18181b'; ctx.fillRect(cx, cy, 1, 1);
+          };
+          drawDiamond(4, 7); drawDiamond(12, 7);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.14 });
+      }
+
+      function makeKelungMat() {
+        const tex = makePixelTexture(16, 24, (ctx, w, h) => {
+          ctx.fillStyle = '#3b2416'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#18181b'; ctx.fillRect(1, 1, 14, 22);
+          ctx.fillStyle = '#b91c1c'; ctx.fillRect(2, 2, 12, 20);
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(7, 3, 2, 18);
+          ctx.fillStyle = '#f59e0b';
+          for (let y = 4; y < 20; y += 4) { ctx.fillRect(4, y, 8, 1); ctx.fillRect(5, y + 1, 6, 1); }
+          ctx.fillStyle = '#18181b'; ctx.fillRect(5, 9, 6, 6);
+          ctx.fillStyle = '#fbbf24'; ctx.fillRect(6, 10, 4, 4);
+          ctx.fillStyle = '#b91c1c'; ctx.fillRect(7, 11, 2, 2);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, metalness: 0.15 });
+      }
+
+      function makeNavyPoloMat() {
+        const rng = seededRand(909);
+        const tex = makePixelTexture(16, 16, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const pique = ((x + y) % 2 === 0) ? 0.025 : -0.015;
+              const d = (rng() - 0.5) * 0.03 + pique;
+              const c = new THREE.Color(0x1b2e4b).offsetHSL(0, 0, d);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+          ctx.fillStyle = '#14233a'; ctx.fillRect(7, 0, 2, 6);
+          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(7, 2, 1, 1); ctx.fillRect(7, 4, 1, 1);
+          ctx.fillStyle = '#14233a'; ctx.fillRect(10, 5, 4, 4);
+          ctx.fillStyle = '#243c61'; ctx.fillRect(11, 6, 2, 2);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.03 });
+      }
+
+      function makeNeatJeansMat() {
+        const rng = seededRand(808);
+        const tex = makePixelTexture(16, 24, (ctx, w, h) => {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const twill = ((x + y) % 3 === 0) ? 0.025 : -0.01;
+              const seam = (x === 0 || x === w - 1) ? -0.04 : 0;
+              const d = (rng() - 0.5) * 0.04 + twill + seam;
+              const c = new THREE.Color(0x284770).offsetHSL(0, 0, d);
+              ctx.fillStyle = '#' + c.getHexString();
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+          ctx.fillStyle = '#ca8a04'; ctx.fillRect(0, 22, 16, 1);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.84, metalness: 0.03 });
+      }
+
+      function makeClipboardPaperMat() {
+        const tex = makePixelTexture(16, 20, (ctx, w, h) => {
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#1e3a8a'; ctx.fillRect(2, 2, 12, 2);
+          ctx.fillStyle = '#64748b';
+          for (let y = 6; y <= 16; y += 3) ctx.fillRect(5, y, 9, 1);
+          ctx.fillStyle = '#16a34a'; ctx.fillRect(2, 6, 2, 1); ctx.fillRect(2, 9, 2, 1); ctx.fillRect(2, 12, 2, 1);
+          ctx.fillStyle = '#dc2626'; ctx.fillRect(2, 15, 2, 1);
+        });
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.0 });
+      }
+
+      const V = 0.085;
+      function addBox(parent, w, h, d, mat, x, y, z, name) {
+        const geo = new THREE.BoxGeometry(w * V, h * V, d * V);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set((x || 0) * V, (y || 0) * V, (z || 0) * V);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        if (name) mesh.name = name;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      function addJointGizmo(pivot, colorHex, size) {
+        const geo = new THREE.SphereGeometry((size || 0.42) * V, 10, 10);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex || 0x22d3ee, depthTest: false, transparent: true, opacity: 0.9 });
+        const gizmo = new THREE.Mesh(geo, mat);
+        gizmo.renderOrder = 999;
+        gizmo.visible = false;
+        pivot.add(gizmo);
+        return gizmo;
+      }
+
+      function createBaseRig(name, opts) {
+        const root = new THREE.Group(); root.name = name;
+        const hipHeight = 11.2;
+        const hipPivot = new THREE.Group(); hipPivot.name = name + '_hip'; hipPivot.position.set(0, hipHeight * V, 0); root.add(hipPivot);
+        const torsoPivot = new THREE.Group(); torsoPivot.name = name + '_torso'; torsoPivot.position.set(0, 1.0 * V, 0); hipPivot.add(torsoPivot);
+        const neckPivot = new THREE.Group(); neckPivot.name = name + '_neck'; neckPivot.position.set(0, 7.2 * V, 0); torsoPivot.add(neckPivot);
+        const headPivot = new THREE.Group(); headPivot.name = name + '_head'; headPivot.position.set(0, 1.0 * V, 0); neckPivot.add(headPivot);
+
+        const shoulderX = opts.shoulderX || 4.15;
+        const leftShoulder = new THREE.Group(); leftShoulder.name = name + '_L_shoulder'; leftShoulder.position.set(shoulderX * V, 6.2 * V, 0); torsoPivot.add(leftShoulder);
+        const leftElbow = new THREE.Group(); leftElbow.name = name + '_L_elbow'; leftElbow.position.set(0, -4.0 * V, 0); leftShoulder.add(leftElbow);
+        const leftHand = new THREE.Group(); leftHand.name = name + '_L_hand'; leftHand.position.set(0, -3.6 * V, 0); leftElbow.add(leftHand);
+
+        const rightShoulder = new THREE.Group(); rightShoulder.name = name + '_R_shoulder'; rightShoulder.position.set(-shoulderX * V, 6.2 * V, 0); torsoPivot.add(rightShoulder);
+        const rightElbow = new THREE.Group(); rightElbow.name = name + '_R_elbow'; rightElbow.position.set(0, -4.0 * V, 0); rightShoulder.add(rightElbow);
+        const rightHand = new THREE.Group(); rightHand.name = name + '_R_hand'; rightHand.position.set(0, -3.6 * V, 0); rightElbow.add(rightHand);
+
+        const legX = opts.legX || 1.75;
+        const leftLegHip = new THREE.Group(); leftLegHip.name = name + '_L_hip'; leftLegHip.position.set(legX * V, -0.4 * V, 0); hipPivot.add(leftLegHip);
+        const leftKnee = new THREE.Group(); leftKnee.name = name + '_L_knee'; leftKnee.position.set(0, -5.0 * V, 0); leftLegHip.add(leftKnee);
+        const leftFoot = new THREE.Group(); leftFoot.name = name + '_L_foot'; leftFoot.position.set(0, -4.6 * V, 0); leftKnee.add(leftFoot);
+
+        const rightLegHip = new THREE.Group(); rightLegHip.name = name + '_R_hip'; rightLegHip.position.set(-legX * V, -0.4 * V, 0); hipPivot.add(rightLegHip);
+        const rightKnee = new THREE.Group(); rightKnee.name = name + '_R_knee'; rightKnee.position.set(0, -5.0 * V, 0); rightLegHip.add(rightKnee);
+        const rightFoot = new THREE.Group(); rightFoot.name = name + '_R_foot'; rightFoot.position.set(0, -4.6 * V, 0); rightKnee.add(rightFoot);
+
+        const gizmos = [
+          addJointGizmo(hipPivot, 0xf59e0b, 0.55), addJointGizmo(torsoPivot, 0x22d3ee, 0.45), addJointGizmo(neckPivot, 0x22d3ee, 0.42),
+          addJointGizmo(leftShoulder, 0x34d399, 0.42), addJointGizmo(leftElbow, 0x60a5fa, 0.36),
+          addJointGizmo(rightShoulder, 0x34d399, 0.42), addJointGizmo(rightElbow, 0x60a5fa, 0.36),
+          addJointGizmo(leftLegHip, 0xf472b6, 0.42), addJointGizmo(leftKnee, 0xc084fc, 0.38),
+          addJointGizmo(rightLegHip, 0xf472b6, 0.42), addJointGizmo(rightKnee, 0xc084fc, 0.38)
+        ];
+
+        return {
+          root, baseHipY: hipHeight * V, hip: hipPivot, torso: torsoPivot, neck: neckPivot, head: headPivot,
+          lShoulder: leftShoulder, lElbow: leftElbow, lHand: leftHand,
+          rShoulder: rightShoulder, rElbow: rightElbow, rHand: rightHand,
+          lHip: leftLegHip, lKnee: leftKnee, lFoot: leftFoot,
+          rHip: rightLegHip, rKnee: rightKnee, rFoot: rightFoot,
+          feathers: [], gizmos
+        };
+      }
+
+      function buildStyledHead(headPivot, skinMat, skinDarkMat, browMat, opts) {
+        addBox(headPivot.parent, 2.8, 1.8, 2.6, skinDarkMat, 0, 0.4, 0, 'neck');
+        addBox(headPivot, 7.6, 7.8, 7.2, skinMat, 0, 3.9, 0, 'head_base');
+        addBox(headPivot, 1.0, 2.2, 1.4, skinMat, 4.1, 3.7, -0.2);
+        addBox(headPivot, 1.0, 2.2, 1.4, skinMat, -4.1, 3.7, -0.2);
+        addBox(headPivot, 0.5, 1.2, 0.6, skinDarkMat, 4.15, 3.6, 0.25);
+        addBox(headPivot, 0.5, 1.2, 0.6, skinDarkMat, -4.15, 3.6, 0.25);
+        addBox(headPivot, 1.2, 1.5, 0.9, skinDarkMat, 0, 3.2, 3.85);
+
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+        const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
+        addBox(headPivot, 1.9, 1.25, 0.35, whiteMat, 1.85, 4.1, 3.55);
+        addBox(headPivot, 1.05, 1.25, 0.42, pupilMat, 1.65, 4.1, 3.58);
+        addBox(headPivot, 0.32, 0.32, 0.46, whiteMat, 1.95, 4.42, 3.6);
+        addBox(headPivot, 1.9, 1.25, 0.35, whiteMat, -1.85, 4.1, 3.55);
+        addBox(headPivot, 1.05, 1.25, 0.42, pupilMat, -1.65, 4.1, 3.58);
+        addBox(headPivot, 0.32, 0.32, 0.46, whiteMat, -1.35, 4.42, 3.6);
+
+        const browTilt = opts.browTilt || 0;
+        const lBrow = addBox(headPivot, 2.1, 0.65, 0.5, browMat, 1.85, 5.15, 3.65);
+        const rBrow = addBox(headPivot, 2.1, 0.65, 0.5, browMat, -1.85, 5.15, 3.65);
+        lBrow.rotation.z = browTilt; rBrow.rotation.z = -browTilt;
+
+        const mouthMat = new THREE.MeshStandardMaterial({ color: opts.mouthColor || 0xa16247, roughness: 0.8 });
+        if (opts.smirk) {
+          addBox(headPivot, 2.1, 0.42, 0.3, mouthMat, 0.25, 1.65, 3.55);
+          addBox(headPivot, 0.6, 0.42, 0.3, mouthMat, 1.35, 1.88, 3.55);
+        } else if (opts.fierceMouth) {
+          addBox(headPivot, 2.6, 0.55, 0.32, new THREE.MeshStandardMaterial({ color: 0x451a1a, roughness: 0.8 }), 0, 1.55, 3.55);
+          addBox(headPivot, 2.0, 0.25, 0.34, whiteMat, 0, 1.7, 3.56);
+        } else {
+          addBox(headPivot, 2.2, 0.42, 0.3, mouthMat, 0, 1.6, 3.55);
+        }
+      }
+
+      function buildVoxelHand(handPivot, skinMat, side) {
+        addBox(handPivot, 1.9, 1.7, 1.9, skinMat, 0, -0.4, 0);
+        addBox(handPivot, 0.7, 0.9, 0.9, skinMat, -side * 0.95, -0.35, 0.75);
+      }
+
+      // 1. PEKS
+      function buildPeks() {
+        const rig = createBaseRig('Peks', { shoulderX: 4.0, legX: 1.65 });
+        const skinMat = makeNoiseMat(0xe0aa7b, 0.05, 11, 0.75);
+        const skinDarkMat = makeNoiseMat(0xc98e5e, 0.04, 12, 0.78);
+        const hairMat = makeNoiseMat(0x18181b, 0.06, 13, 0.85);
+        const hairTipMat = makeNoiseMat(0x3f2e22, 0.06, 14, 0.82);
+        const teeMat = makeRippedTeeMat();
+        const jeansMat = makeDistressedJeansMat();
+        const beltMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.85 });
+        const sneakerBlack = makeNoiseMat(0x18181b, 0.05, 15, 0.75);
+        const sneakerWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+        const sneakerAccent = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
+
+        buildStyledHead(rig.head, skinMat, skinDarkMat, hairMat, { browTilt: 0.14, smirk: true });
+        addBox(rig.head, 0.45, 0.45, 0.45, silverMat, 4.4, 2.8, 0.2);
+
+        addBox(rig.head, 8.0, 1.8, 7.6, hairMat, 0, 7.5, -0.1);
+        addBox(rig.head, 8.0, 5.2, 1.4, hairMat, 0, 5.0, -3.4);
+        addBox(rig.head, 1.2, 3.6, 5.4, hairMat, 3.6, 5.8, -0.9);
+        addBox(rig.head, 1.2, 3.6, 5.4, hairMat, -3.6, 5.8, -0.9);
+
+        const spikes = [
+          [0, 9.2, 2.2, 1.5, 2.4, 1.5, 0.25, 0, 0, hairTipMat],
+          [-2.0, 9.0, 1.6, 1.4, 2.2, 1.4, 0.2, 0, 0.25, hairMat],
+          [2.1, 9.0, 1.5, 1.4, 2.1, 1.4, 0.18, 0, -0.28, hairMat],
+          [-0.8, 9.6, 0.2, 1.6, 2.8, 1.6, -0.1, 0, 0.12, hairTipMat],
+          [1.2, 9.4, -0.3, 1.5, 2.5, 1.5, -0.12, 0, -0.18, hairMat],
+          [-2.7, 8.7, -0.8, 1.4, 2.2, 1.5, -0.2, 0, 0.35, hairMat],
+          [2.7, 8.6, -1.0, 1.4, 2.0, 1.5, -0.22, 0, -0.35, hairMat],
+          [0, 9.1, -2.2, 1.8, 2.3, 1.6, -0.35, 0, 0, hairMat],
+          [-1.7, 8.5, -2.6, 1.4, 1.9, 1.4, -0.38, 0, 0.2, hairMat],
+          [1.7, 8.5, -2.6, 1.4, 1.9, 1.4, -0.38, 0, -0.2, hairMat],
+          [-1.3, 6.6, 3.65, 1.4, 1.2, 0.7, 0.1, 0, 0.15, hairMat],
+          [0.9, 6.4, 3.7, 1.2, 1.4, 0.7, 0.12, 0, -0.1, hairTipMat]
+        ];
+        spikes.forEach(s => { const m = addBox(rig.head, s[3], s[4], s[5], s[9], s[0], s[1], s[2]); m.rotation.set(s[6], s[7], s[8]); });
+
+        addBox(rig.hip, 6.4, 2.0, 3.6, jeansMat, 0, 0.2, 0);
+        addBox(rig.hip, 6.7, 0.7, 3.9, beltMat, 0, 1.0, 0);
+        addBox(rig.hip, 1.1, 0.8, 0.4, silverMat, 0, 1.0, 1.95);
+        addBox(rig.hip, 0.35, 0.35, 0.35, silverMat, -3.3, 0.2, 1.1);
+        addBox(rig.hip, 0.35, 0.35, 0.35, silverMat, -3.45, -0.4, 0.6);
+        addBox(rig.hip, 0.35, 0.35, 0.35, silverMat, -3.45, -0.6, 0.0);
+        addBox(rig.hip, 0.35, 0.35, 0.35, silverMat, -3.3, -0.2, -0.6);
+
+        addBox(rig.torso, 6.4, 6.9, 3.6, teeMat, 0, 3.7, 0);
+        addBox(rig.torso, 1.4, 0.7, 0.3, teeMat, -2.3, 0.0, 1.75);
+        addBox(rig.torso, 1.2, 0.9, 0.3, teeMat, 1.8, -0.1, 1.75);
+        addBox(rig.torso, 1.6, 0.6, 0.3, teeMat, 0.2, 0.1, -1.75);
+
+        const buildArm = (sh, el, ha, side) => {
+          addBox(sh, 2.5, 2.7, 2.5, teeMat, 0, -1.0, 0);
+          addBox(sh, 2.6, 0.45, 1.0, teeMat, side * 0.1, -2.4, 0.6);
+          addBox(sh, 2.0, 2.2, 2.0, skinMat, 0, -3.1, 0);
+          addBox(el, 1.9, 3.6, 1.9, skinMat, 0, -1.8, 0);
+          if (side > 0) addBox(el, 2.1, 0.75, 2.1, beltMat, 0, -3.0, 0);
+          buildVoxelHand(ha, skinMat, side);
+        };
+        buildArm(rig.lShoulder, rig.lElbow, rig.lHand, 1);
+        buildArm(rig.rShoulder, rig.rElbow, rig.rHand, -1);
+
+        const buildLeg = (hipJ, kneeJ, footJ) => {
+          addBox(hipJ, 2.5, 5.2, 2.6, jeansMat, 0, -2.5, 0);
+          addBox(kneeJ, 2.15, 4.7, 2.25, jeansMat, 0, -2.35, 0);
+          addBox(footJ, 2.5, 1.5, 3.9, sneakerBlack, 0, -0.45, 0.65);
+          addBox(footJ, 2.6, 0.55, 4.1, sneakerWhite, 0, -1.0, 0.65);
+          addBox(footJ, 2.3, 0.6, 1.1, sneakerWhite, 0, -0.5, 2.25);
+          addBox(footJ, 1.4, 0.25, 1.4, sneakerWhite, 0, 0.32, 1.2);
+          addBox(footJ, 2.62, 0.45, 0.8, sneakerAccent, 0, -0.3, -0.4);
+        };
+        buildLeg(rig.lHip, rig.lKnee, rig.lFoot);
+        buildLeg(rig.rHip, rig.rKnee, rig.rFoot);
+
+        const katana = new THREE.Group();
+        katana.position.set(0, -0.6 * V, 0.4 * V);
+        katana.rotation.x = Math.PI * 0.46;
+        rig.rHand.add(katana);
+        const tsukaMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+        const wrapRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 });
+        const tsubaMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.75 });
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.92 });
+        const bladeBack = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.32, metalness: 0.78 });
+        addBox(katana, 0.75, 4.2, 0.85, tsukaMat, 0, -1.4, 0);
+        for (let i = 0; i < 4; i++) addBox(katana, 0.82, 0.38, 0.92, wrapRed, 0, -2.7 + i * 0.9, 0);
+        addBox(katana, 0.85, 0.4, 0.95, tsubaMat, 0, -3.6, 0);
+        addBox(katana, 1.8, 0.38, 1.9, tsubaMat, 0, 0.85, 0);
+        addBox(katana, 0.32, 4.5, 0.9, bladeMat, 0, 3.2, 0.05);
+        addBox(katana, 0.30, 4.5, 0.85, bladeMat, 0, 7.6, 0.22);
+        addBox(katana, 0.28, 3.8, 0.78, bladeMat, 0, 11.6, 0.48);
+        addBox(katana, 0.26, 1.5, 0.52, bladeMat, 0, 14.1, 0.72);
+        addBox(katana, 0.36, 12.2, 0.28, bladeBack, 0, 7.2, -0.2);
+
+        return rig;
+      }
+
+      // 2. KABASARAN
+      function buildKabasaran() {
+        const rig = createBaseRig('Kabasaran', { shoulderX: 4.3, legX: 1.85 });
+        const skinMat = makeNoiseMat(0xc98a5b, 0.05, 21, 0.76);
+        const skinDarkMat = makeNoiseMat(0xb07246, 0.04, 22, 0.8);
+        const hairMat = makeNoiseMat(0x111111, 0.05, 23, 0.88);
+        const tenunMat = makeKabasaranTenunMat();
+        const redSolid = makeNoiseMat(0xb91c1c, 0.05, 24, 0.76);
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.75 });
+        const blackMat = makeNoiseMat(0x18181b, 0.04, 25, 0.82);
+        const boneMat = makeNoiseMat(0xf5f0e1, 0.05, 26, 0.72);
+        const whiteFeather = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+        const redFeather = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.72 });
+        const blackFeather = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.75 });
+
+        buildStyledHead(rig.head, skinMat, skinDarkMat, hairMat, { browTilt: 0.22, fierceMouth: true });
+        addBox(rig.head, 7.8, 3.8, 1.4, hairMat, 0, 4.4, -3.4);
+
+        addBox(rig.head, 8.2, 1.6, 7.8, redSolid, 0, 6.7, 0);
+        addBox(rig.head, 8.4, 0.45, 8.0, goldMat, 0, 6.1, 0);
+        addBox(rig.head, 8.4, 0.45, 8.0, goldMat, 0, 7.35, 0);
+        addBox(rig.head, 2.2, 2.0, 0.9, goldMat, 0, 7.9, 3.85);
+        addBox(rig.head, 1.1, 1.4, 1.1, redSolid, 0, 8.2, 4.05);
+        addBox(rig.head, 0.7, 1.8, 0.7, goldMat, -1.6, 8.3, 3.5);
+        addBox(rig.head, 0.7, 1.8, 0.7, goldMat, 1.6, 8.3, 3.5);
+
+        const featherAnchor = new THREE.Group();
+        featherAnchor.position.set(0, 7.6 * V, 0.2 * V);
+        rig.head.add(featherAnchor);
+
+        const featherSpecs = [
+          { x: 0, z: 0.4, angleZ: 0, angleX: -0.12, h: 6.4, mat: redFeather },
+          { x: -1.1, z: 0.3, angleZ: 0.18, angleX: -0.10, h: 5.9, mat: whiteFeather },
+          { x: 1.1, z: 0.3, angleZ: -0.18, angleX: -0.10, h: 5.9, mat: whiteFeather },
+          { x: -2.1, z: 0.0, angleZ: 0.36, angleX: -0.06, h: 5.4, mat: blackFeather },
+          { x: 2.1, z: 0.0, angleZ: -0.36, angleX: -0.06, h: 5.4, mat: blackFeather },
+          { x: -2.9, z: -0.5, angleZ: 0.54, angleX: 0.04, h: 4.8, mat: redFeather },
+          { x: 2.9, z: -0.5, angleZ: -0.54, angleX: 0.04, h: 4.8, mat: redFeather },
+          { x: -0.8, z: -1.4, angleZ: 0.14, angleX: -0.32, h: 5.6, mat: blackFeather },
+          { x: 0.8, z: -1.4, angleZ: -0.14, angleX: -0.32, h: 5.6, mat: whiteFeather }
+        ];
+
+        featherSpecs.forEach((f, idx) => {
+          const basePivot = new THREE.Group();
+          basePivot.position.set(f.x * V, 0, f.z * V);
+          basePivot.rotation.set(f.angleX, 0, f.angleZ);
+          featherAnchor.add(basePivot);
+
+          const seg1H = f.h * 0.55;
+          addBox(basePivot, 0.95, seg1H, 0.42, f.mat, 0, seg1H * 0.5, 0);
+
+          const tipPivot = new THREE.Group();
+          tipPivot.position.set(0, seg1H * V, 0);
+          basePivot.add(tipPivot);
+
+          const seg2H = f.h * 0.5;
+          addBox(tipPivot, 0.72, seg2H, 0.34, f.mat, 0, seg2H * 0.48, -0.12);
+          addBox(tipPivot, 0.45, 1.0, 0.28, idx % 2 === 0 ? goldMat : f.mat, 0, seg2H + 0.35, -0.25);
+
+          rig.gizmos.push(addJointGizmo(basePivot, 0xfef08a, 0.28));
+          rig.feathers.push({ basePivot, tipPivot, restX: f.angleX, restZ: f.angleZ, velX: 0, velZ: 0, curX: 0, curZ: 0, phase: idx * 0.65 });
+        });
+
+        addBox(rig.torso, 6.8, 7.1, 3.8, tenunMat, 0, 3.7, 0);
+        addBox(rig.torso, 7.4, 0.8, 4.1, goldMat, 0, 6.85, 0);
+        const sash = addBox(rig.torso, 1.2, 7.6, 4.05, blackMat, 0, 3.8, 0); sash.rotation.z = 0.55;
+        const sashGold = addBox(rig.torso, 0.45, 7.6, 4.12, goldMat, 0, 3.8, 0); sashGold.rotation.z = 0.55;
+
+        const necklace = new THREE.Group();
+        necklace.position.set(0, 6.2 * V, 2.02 * V);
+        rig.torso.add(necklace);
+        addBox(necklace, 4.8, 0.32, 0.25, blackMat, 0, 0.3, 0);
+        addBox(necklace, 1.25, 1.25, 0.75, boneMat, 0, -0.55, 0.15);
+        addBox(necklace, 0.85, 0.45, 0.65, boneMat, 0, -1.25, 0.12);
+        addBox(necklace, 0.32, 0.32, 0.2, blackMat, -0.28, -0.45, 0.52);
+        addBox(necklace, 0.32, 0.32, 0.2, blackMat, 0.28, -0.45, 0.52);
+        [-1.4, -2.1, 1.4, 2.1].forEach(fx => {
+          const fang = addBox(necklace, 0.42, 1.15, 0.38, boneMat, fx, -0.35 + Math.abs(fx) * 0.12, 0.1);
+          fang.rotation.z = fx < 0 ? 0.28 : -0.28;
+        });
+
+        addBox(rig.hip, 6.9, 2.2, 4.0, tenunMat, 0, 0.2, 0);
+        addBox(rig.hip, 7.2, 0.85, 4.2, goldMat, 0, 1.1, 0);
+        addBox(rig.hip, 3.2, 3.6, 0.45, tenunMat, 0, -1.8, 2.05);
+        addBox(rig.hip, 3.4, 0.45, 0.5, goldMat, 0, -3.5, 2.05);
+        addBox(rig.hip, 3.4, 3.4, 0.45, tenunMat, 0, -1.7, -2.05);
+
+        const buildArm = (sh, el, ha, side) => {
+          addBox(sh, 2.7, 2.6, 2.7, tenunMat, 0, -1.0, 0);
+          addBox(sh, 2.8, 0.45, 2.8, goldMat, 0, -2.2, 0);
+          addBox(sh, 2.15, 2.2, 2.15, skinMat, 0, -3.2, 0);
+          addBox(el, 2.05, 3.6, 2.05, skinMat, 0, -1.8, 0);
+          addBox(el, 2.25, 1.1, 2.25, redSolid, 0, -2.9, 0);
+          addBox(el, 2.3, 0.3, 2.3, goldMat, 0, -2.45, 0);
+          buildVoxelHand(ha, skinMat, side);
+        };
+        buildArm(rig.lShoulder, rig.lElbow, rig.lHand, 1);
+        buildArm(rig.rShoulder, rig.rElbow, rig.rHand, -1);
+
+        const buildLeg = (hipJ, kneeJ, footJ) => {
+          addBox(hipJ, 2.75, 5.2, 2.85, redSolid, 0, -2.5, 0);
+          addBox(kneeJ, 2.4, 2.5, 2.5, redSolid, 0, -1.2, 0);
+          addBox(kneeJ, 2.35, 2.3, 2.4, blackMat, 0, -3.5, 0);
+          addBox(kneeJ, 2.45, 0.35, 2.5, goldMat, 0, -2.4, 0);
+          addBox(kneeJ, 2.45, 0.35, 2.5, goldMat, 0, -4.3, 0);
+          addBox(footJ, 2.5, 0.7, 3.7, blackMat, 0, -0.95, 0.55);
+          addBox(footJ, 2.2, 0.85, 3.2, skinMat, 0, -0.35, 0.55);
+          addBox(footJ, 2.4, 0.35, 0.9, redSolid, 0, -0.1, 1.15);
+        };
+        buildLeg(rig.lHip, rig.lKnee, rig.lFoot);
+        buildLeg(rig.rHip, rig.rKnee, rig.rFoot);
+
+        const santi = new THREE.Group();
+        santi.position.set(0, -0.5 * V, 0.3 * V);
+        santi.rotation.x = Math.PI * 0.45;
+        rig.rHand.add(santi);
+        const woodMat = makeNoiseMat(0x5c341d, 0.05, 28, 0.78);
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 });
+        addBox(santi, 0.8, 3.2, 0.9, woodMat, 0, -1.0, 0);
+        addBox(santi, 1.0, 0.5, 1.3, goldMat, 0, -2.7, -0.2);
+        addBox(santi, 1.9, 0.45, 1.4, goldMat, 0, 0.75, 0);
+        addBox(santi, 0.32, 4.6, 1.05, steelMat, 0, 3.2, 0);
+        addBox(santi, 0.30, 4.4, 1.25, steelMat, 0, 7.6, 0.08);
+        addBox(santi, 0.28, 2.6, 1.0, steelMat, 0, 11.0, 0.15);
+        addBox(santi, 0.26, 1.2, 0.55, steelMat, 0, 12.8, 0.2);
+
+        const kelung = new THREE.Group();
+        kelung.position.set(1.2 * V, -0.4 * V, 0.5 * V);
+        kelung.rotation.y = Math.PI * 0.48;
+        rig.lHand.add(kelung);
+        const kelungMat = makeKelungMat();
+        addBox(kelung, 5.2, 9.6, 0.75, kelungMat, 0, 0.4, 0);
+        addBox(kelung, 3.6, 1.5, 0.72, kelungMat, 0, 5.8, 0);
+        addBox(kelung, 3.6, 1.5, 0.72, kelungMat, 0, -5.0, 0);
+        addBox(kelung, 1.6, 1.6, 0.95, goldMat, 0, 0.4, 0.12);
+        addBox(kelung, 0.6, 2.4, 0.8, woodMat, 0, 0.2, -0.65);
+
+        return rig;
+      }
+
+      // 3. PALA
+      function buildPala() {
+        const rig = createBaseRig('Pala', { shoulderX: 4.25, legX: 1.75 });
+        const skinMat = makeNoiseMat(0xd99e70, 0.05, 31, 0.76);
+        const skinDarkMat = makeNoiseMat(0xbe8256, 0.04, 32, 0.8);
+        const hairMat = makeNoiseMat(0x1f242d, 0.06, 33, 0.86);
+        const greyHairMat = makeNoiseMat(0x64748b, 0.05, 34, 0.85);
+        const poloMat = makeNavyPoloMat();
+        const poloCollarMat = makeNoiseMat(0x14243d, 0.04, 35, 0.82);
+        const jeansMat = makeNeatJeansMat();
+        const beltMat = makeNoiseMat(0x3f2414, 0.05, 36, 0.65);
+        const buckleMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.28, metalness: 0.82 });
+        const sandalLeather = makeNoiseMat(0x4a2c18, 0.05, 37, 0.72);
+        const sandalSole = makeNoiseMat(0x1e1b18, 0.04, 38, 0.85);
+
+        buildStyledHead(rig.head, skinMat, skinDarkMat, hairMat, { browTilt: -0.04 });
+
+        addBox(rig.head, 3.6, 1.05, 0.85, hairMat, 0, 2.25, 3.82);
+        addBox(rig.head, 0.85, 0.75, 0.75, hairMat, -1.95, 1.95, 3.72);
+        addBox(rig.head, 0.85, 0.75, 0.75, hairMat, 1.95, 1.95, 3.72);
+
+        addBox(rig.head, 8.0, 1.8, 7.6, hairMat, 0, 7.55, -0.05);
+        addBox(rig.head, 5.4, 0.9, 6.8, hairMat, 1.1, 8.5, 0.1);
+        addBox(rig.head, 7.9, 4.8, 1.3, hairMat, 0, 4.9, -3.45);
+        addBox(rig.head, 1.1, 2.8, 4.6, hairMat, 3.65, 5.8, -0.7);
+        addBox(rig.head, 1.1, 2.8, 4.6, hairMat, -3.65, 5.8, -0.7);
+        addBox(rig.head, 1.15, 0.9, 1.6, greyHairMat, 3.66, 4.8, 0.8);
+        addBox(rig.head, 1.15, 0.9, 1.6, greyHairMat, -3.66, 4.8, 0.8);
+
+        addBox(rig.hip, 6.9, 2.1, 4.1, jeansMat, 0, 0.2, 0);
+        addBox(rig.hip, 7.15, 0.8, 4.35, beltMat, 0, 1.05, 0);
+        addBox(rig.hip, 1.3, 0.95, 0.4, buckleMat, 0, 1.05, 2.15);
+
+        addBox(rig.torso, 6.9, 7.0, 4.1, poloMat, 0, 3.7, 0);
+        addBox(rig.torso, 4.4, 0.85, 3.6, poloCollarMat, 0, 7.25, -0.05);
+        addBox(rig.torso, 1.4, 0.9, 0.6, poloCollarMat, -1.25, 7.05, 1.9);
+        addBox(rig.torso, 1.4, 0.9, 0.6, poloCollarMat, 1.25, 7.05, 1.9);
+
+        const penBodyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.6 });
+        const penCapMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 });
+        const penPocketGroup = new THREE.Group();
+        penPocketGroup.position.set(1.75 * V, 5.05 * V, 2.15 * V);
+        rig.torso.add(penPocketGroup);
+        addBox(penPocketGroup, 0.38, 1.35, 0.38, penBodyMat, 0, 0.35, 0);
+        addBox(penPocketGroup, 0.42, 0.45, 0.42, penCapMat, 0, 0.95, 0);
+        addBox(penPocketGroup, 0.16, 0.75, 0.18, buckleMat, 0, 0.45, 0.22);
+
+        const buildArm = (sh, el, ha, side) => {
+          addBox(sh, 2.6, 2.9, 2.6, poloMat, 0, -1.1, 0);
+          addBox(sh, 2.68, 0.35, 2.68, poloCollarMat, 0, -2.45, 0);
+          addBox(sh, 2.05, 2.0, 2.05, skinMat, 0, -3.2, 0);
+          addBox(el, 1.95, 3.6, 1.95, skinMat, 0, -1.8, 0);
+          if (side > 0) {
+            addBox(el, 2.12, 0.55, 2.12, penBodyMat, 0, -3.0, 0);
+            addBox(el, 0.85, 0.7, 0.35, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 }), 0, -3.0, 1.05);
+          }
+          buildVoxelHand(ha, skinMat, side);
+        };
+        buildArm(rig.lShoulder, rig.lElbow, rig.lHand, 1);
+        buildArm(rig.rShoulder, rig.rElbow, rig.rHand, -1);
+
+        const buildLeg = (hipJ, kneeJ, footJ) => {
+          addBox(hipJ, 2.8, 5.2, 2.9, jeansMat, 0, -2.5, 0);
+          addBox(kneeJ, 2.6, 4.7, 2.7, jeansMat, 0, -2.35, 0);
+          addBox(footJ, 2.6, 0.55, 4.0, sandalSole, 0, -1.02, 0.6);
+          addBox(footJ, 2.25, 0.85, 3.4, skinMat, 0, -0.4, 0.6);
+          addBox(footJ, 2.55, 0.42, 0.9, sandalLeather, 0, -0.05, 1.35);
+          addBox(footJ, 2.55, 0.42, 0.85, sandalLeather, 0, 0.02, 0.05);
+          addBox(footJ, 0.5, 0.45, 0.9, buckleMat, 1.2, 0.02, 0.05);
+        };
+        buildLeg(rig.lHip, rig.lKnee, rig.lFoot);
+        buildLeg(rig.rHip, rig.rKnee, rig.rFoot);
+
+        const clipboard = new THREE.Group();
+        clipboard.position.set(-0.4 * V, -0.5 * V, 1.5 * V);
+        clipboard.rotation.set(-0.55, -0.25, 0.15);
+        rig.lHand.add(clipboard);
+        const boardMat = makeNoiseMat(0x854d27, 0.05, 39, 0.72);
+        const paperMat = makeClipboardPaperMat();
+        const clipMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+        addBox(clipboard, 4.4, 5.8, 0.35, boardMat, 0, 0.5, 0);
+        addBox(clipboard, 3.8, 4.9, 0.12, paperMat, 0, 0.35, 0.22);
+        addBox(clipboard, 1.8, 0.65, 0.55, clipMat, 0, 3.15, 0.18);
+
+        const handPen = new THREE.Group();
+        handPen.position.set(0, -0.6 * V, 0.7 * V);
+        handPen.rotation.x = Math.PI * 0.42;
+        rig.rHand.add(handPen);
+        addBox(handPen, 0.32, 2.4, 0.32, penCapMat, 0, 0.2, 0);
+        addBox(handPen, 0.22, 0.45, 0.22, penBodyMat, 0, 1.55, 0);
+
+        return rig;
+      }
+
+      // SCENE SETUP
+      const container = document.getElementById('viewport');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(LIGHT_PRESETS.studio.bg);
+      scene.fog = new THREE.FogExp2(LIGHT_PRESETS.studio.fog, 0.025);
+
+      const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 1.65, 4.4);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      container.appendChild(renderer.domElement);
+
+      let controls = null;
+      if (typeof THREE.OrbitControls === 'function') {
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.target.set(0, 1.12, 0);
+        controls.minDistance = 1.8;
+        controls.maxDistance = 9.5;
+        controls.maxPolarAngle = Math.PI * 0.51;
+        controls.minPolarAngle = 0.2;
+        controls.enablePan = false;
+      }
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+      const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.55);
+      const keyLight = new THREE.DirectionalLight(0xfff8ee, 1.05);
+      keyLight.position.set(6, 11, 7);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      keyLight.shadow.camera.left = -4.5; keyLight.shadow.camera.right = 4.5;
+      keyLight.shadow.camera.top = 4.5; keyLight.shadow.camera.bottom = -4.5;
+      keyLight.shadow.bias = -0.0004;
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.48); fillLight.position.set(-7, 5, 4);
+      const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.55); rimLight.position.set(0, 7, -8);
+      scene.add(ambientLight, hemiLight, keyLight, fillLight, rimLight);
+
+      const turntableGroup = new THREE.Group();
+      scene.add(turntableGroup);
+
+      const plinthMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.05 });
+      const plinthMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.58, 0.16, 48), plinthMat);
+      plinthMesh.position.y = -0.08; plinthMesh.receiveShadow = true; plinthMesh.castShadow = true;
+      turntableGroup.add(plinthMesh);
+
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.25 });
+      const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.024, 12, 64), ringMat);
+      ringMesh.rotation.x = Math.PI / 2; ringMesh.position.y = -0.005;
+      turntableGroup.add(ringMesh);
+
+      const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.14 }));
+      shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = -0.165; shadowPlane.receiveShadow = true;
+      scene.add(shadowPlane);
+
+      const rigs = { peks: buildPeks(), kabasaran: buildKabasaran(), pala: buildPala() };
+      const charContainer = new THREE.Group(); charContainer.name = 'CharactersRoot';
+      turntableGroup.add(charContainer);
+      charContainer.add(rigs.peks.root, rigs.kabasaran.root, rigs.pala.root);
+
+      const state = { activeChar: 'peks', activeAnim: 0, autoTurntable: true, lightPreset: 'studio', showRig: false };
+
+      function resetRigPose(rig) {
+        [rig.hip, rig.torso, rig.neck, rig.head, rig.lShoulder, rig.lElbow, rig.lHand,
+         rig.rShoulder, rig.rElbow, rig.rHand, rig.lHip, rig.lKnee, rig.lFoot, rig.rHip, rig.rKnee, rig.rFoot]
+          .forEach(p => p.rotation.set(0, 0, 0));
+        rig.hip.position.set(0, rig.baseHipY, 0);
+      }
+
+      function applyGroundedLegs(rig, lHipX, lKneeX, rHipX, rKneeX, lHipZ, rHipZ) {
+        rig.lHip.rotation.set(lHipX, 0, lHipZ || 0); rig.lKnee.rotation.x = lKneeX; rig.lFoot.rotation.x = -(lHipX + lKneeX) * 0.85;
+        rig.rHip.rotation.set(rHipX, 0, rHipZ || 0); rig.rKnee.rotation.x = rKneeX; rig.rFoot.rotation.x = -(rHipX + rKneeX) * 0.85;
+        const thighLen = 5.0 * V, shinLen = 4.6 * V;
+        const lH = thighLen * Math.cos(lHipX) + shinLen * Math.cos(lHipX + lKneeX);
+        const rH = thighLen * Math.cos(rHipX) + shinLen * Math.cos(rHipX + rKneeX);
+        rig.hip.position.y = rig.baseHipY - Math.max(0, (thighLen + shinLen) - Math.min(lH, rH));
+      }
+
+      function animatePeks(rig, t, mode) {
+        resetRigPose(rig);
+        if (mode === 0) {
+          const b = Math.sin(t * 2.6), sway = Math.sin(t * 1.3), knee = 0.22 + (b * 0.5 + 0.5) * 0.14;
+          applyGroundedLegs(rig, -knee * 0.6, knee, -knee * 0.5 + 0.08, knee * 0.85, 0.08, -0.10);
+          rig.hip.rotation.y = sway * 0.14; rig.hip.rotation.z = sway * 0.06; rig.hip.position.x = sway * 0.035;
+          rig.torso.rotation.set(0.06 + b * 0.03, -sway * 0.12, -sway * 0.05);
+          rig.neck.rotation.x = 0.06 + Math.sin(t * 2.6 - 0.5) * 0.07;
+          rig.head.rotation.set(0, Math.sin(t * 1.3 + 0.4) * 0.16, -0.06 + sway * 0.05);
+          rig.rShoulder.rotation.set(-0.35 + b * 0.05, 0, -0.18); rig.rElbow.rotation.set(-0.85 + b * 0.06, 0, 0); rig.rHand.rotation.set(0.25, 0, -0.1);
+          rig.lShoulder.rotation.set(0.15 - sway * 0.12, 0, 0.24); rig.lElbow.rotation.set(-0.55 - b * 0.08, 0, -0.15);
+        } else if (mode === 1) {
+          const s = Math.sin(t * 2.2), pulse = Math.sin(t * 4.4);
+          applyGroundedLegs(rig, -0.42, 0.72, -0.18, 0.42, 0.16, -0.18);
+          rig.hip.rotation.y = -0.35 + s * 0.15;
+          rig.torso.rotation.set(0.14, 0.42 + s * 0.18, -0.08);
+          rig.neck.rotation.y = -0.25; rig.head.rotation.set(0, -0.18 - s * 0.12, 0.08);
+          rig.rShoulder.rotation.set(-1.15 + s * 0.35, -0.35 + s * 0.25, -0.35); rig.rElbow.rotation.x = -0.45 + pulse * 0.12; rig.rHand.rotation.x = 0.35 + s * 0.2;
+          rig.lShoulder.rotation.set(-0.75 - s * 0.12, 0, 0.65); rig.lElbow.rotation.set(-0.95, 0, 0.25);
+        } else {
+          const b = Math.sin(t * 3.6), beckon = Math.sin(t * 5.2);
+          applyGroundedLegs(rig, -0.32 - b * 0.06, 0.56 + b * 0.1, -0.26, 0.48, 0.12, -0.12);
+          rig.hip.rotation.y = 0.22; rig.torso.rotation.set(0.22 + b * 0.05, -0.28, 0);
+          rig.neck.rotation.x = -0.18; rig.head.rotation.set(0, 0.12 + Math.sin(t * 1.8) * 0.12, Math.sin(t * 3.6) * 0.08);
+          rig.lShoulder.rotation.set(-1.15, 0.2, 0.25); rig.lElbow.rotation.x = -0.65 + beckon * 0.35; rig.lHand.rotation.x = beckon * 0.3;
+          rig.rShoulder.rotation.set(0.35 + b * 0.08, -0.2, -0.38); rig.rElbow.rotation.x = -0.75;
+        }
+      }
+
+      function animateKabasaran(rig, t, mode, dt) {
+        const prevHeadY = rig.head.rotation.y + rig.torso.rotation.y + rig.hip.rotation.y;
+        const prevHipY = rig.hip.position.y;
+        resetRigPose(rig);
+
+        if (mode === 0) {
+          const breath = Math.sin(t * 2.4);
+          applyGroundedLegs(rig, -0.34, 0.64, -0.28, 0.56, 0.15, -0.15);
+          rig.hip.rotation.y = 0.24; rig.torso.rotation.set(0.1 + breath * 0.035, -0.18, 0);
+          rig.neck.rotation.x = -0.06; rig.head.rotation.y = -0.06 + Math.sin(t * 1.1) * 0.16;
+          rig.lShoulder.rotation.set(-0.75 + breath * 0.04, 0.45, 0.25); rig.lElbow.rotation.x = -0.95;
+          rig.rShoulder.rotation.set(-0.35 - breath * 0.05, -0.2, -0.32); rig.rElbow.rotation.x = -0.75;
+        } else if (mode === 1) {
+          const beat = t * 5.4, stomp = Math.abs(Math.sin(beat)), side = Math.sin(beat * 0.5);
+          const lLift = Math.max(0, Math.sin(beat)), rLift = Math.max(0, -Math.sin(beat));
+          applyGroundedLegs(rig, -0.38 - lLift * 0.45, 0.68 + lLift * 0.55, -0.38 - rLift * 0.45, 0.68 + rLift * 0.55, 0.18, -0.18);
+          rig.hip.position.y += stomp * 0.045; rig.hip.rotation.y = side * 0.35;
+          rig.torso.rotation.set(0.16 + stomp * 0.06, -side * 0.22, side * 0.1);
+          rig.head.rotation.set(0, side * 0.38, -side * 0.08);
+          rig.rShoulder.rotation.set(-1.1 + Math.sin(beat) * 0.55, -0.25, -0.45 - stomp * 0.2); rig.rElbow.rotation.x = -0.65 + Math.cos(beat) * 0.35;
+          rig.lShoulder.rotation.set(-0.85 - Math.sin(beat) * 0.25, 0.35, 0.35 + stomp * 0.18); rig.lElbow.rotation.x = -0.95;
+        } else {
+          const vibrato = Math.sin(t * 7.0), swell = Math.sin(t * 2.2);
+          applyGroundedLegs(rig, -0.32, 0.58, -0.32, 0.58, 0.2, -0.2);
+          rig.torso.rotation.set(-0.14 + swell * 0.05, -0.15, 0);
+          rig.neck.rotation.x = -0.16; rig.head.rotation.x = -0.12 + vibrato * 0.03;
+          rig.rShoulder.rotation.set(-2.55 + swell * 0.12, 0, -0.32); rig.rElbow.rotation.x = -0.22 + vibrato * 0.05;
+          rig.lShoulder.rotation.set(-0.55, -0.25, 0.65 + swell * 0.08); rig.lElbow.rotation.x = -0.65;
+        }
+
+        const curHeadY = rig.head.rotation.y + rig.torso.rotation.y + rig.hip.rotation.y;
+        const headAngVel = (curHeadY - prevHeadY) / Math.max(dt, 0.008);
+        const hipVertVel = (rig.hip.position.y - prevHipY) / Math.max(dt, 0.008);
+
+        rig.feathers.forEach(f => {
+          const targetX = Math.sin(t * 3.1 + f.phase) * 0.06 - Math.max(-0.5, Math.min(0.5, hipVertVel * 0.25));
+          const targetZ = Math.cos(t * 2.5 + f.phase) * 0.05 - Math.max(-0.6, Math.min(0.6, headAngVel * 0.14));
+          f.velX += ((targetX - f.curX) * 68 - f.velX * 7.2) * dt;
+          f.velZ += ((targetZ - f.curZ) * 68 - f.velZ * 7.2) * dt;
+          f.curX += f.velX * dt; f.curZ += f.velZ * dt;
+          f.basePivot.rotation.x = f.restX + f.curX; f.basePivot.rotation.z = f.restZ + f.curZ;
+          f.tipPivot.rotation.x = f.curX * 1.35 - 0.1; f.tipPivot.rotation.z = f.curZ * 1.45;
+        });
+      }
+
+      function animatePala(rig, t, mode) {
+        resetRigPose(rig);
+        if (mode === 0) {
+          const s = Math.sin(t * 1.6), lookUp = Math.max(0, Math.sin(t * 0.85));
+          applyGroundedLegs(rig, -0.10, 0.20, -0.14, 0.26, 0.04, -0.05);
+          rig.hip.position.x = s * 0.025; rig.hip.rotation.z = s * 0.03;
+          rig.torso.rotation.set(0.07 - lookUp * 0.05, 0.08 + s * 0.05, 0);
+          rig.neck.rotation.x = 0.22 - lookUp * 0.24;
+          rig.head.rotation.set(Math.sin(t * 3.2) * 0.04, 0.12 * (1 - lookUp) + Math.sin(t * 1.2) * 0.12 * lookUp, 0);
+          rig.lShoulder.rotation.set(-0.65, 0.22, 0.14); rig.lElbow.rotation.set(-1.05, 0.2, 0);
+          rig.rShoulder.rotation.set(-0.55, -0.25, -0.12); rig.rElbow.rotation.x = -1.05 + Math.sin(t * 2.8) * 0.08;
+        } else if (mode === 1) {
+          const cycle = (t * 0.55) % 2, writing = cycle < 1;
+          const blend = writing ? Math.min(1, cycle * 4) : Math.max(0, 1 - (cycle - 1) * 4);
+          const scribble = Math.sin(t * 14) * 0.09;
+          applyGroundedLegs(rig, -0.14, 0.28, -0.10, 0.20, 0.06, -0.06);
+          rig.torso.rotation.set(0.08 * blend + 0.05, 0.12 - (1 - blend) * 0.22, 0);
+          rig.neck.rotation.x = 0.2 * blend;
+          rig.head.rotation.set(Math.sin(t * 4.5) * 0.05 * (1 - blend), 0.15 * blend - 0.1 * (1 - blend), 0);
+          rig.lShoulder.rotation.set(-0.72, 0.35, 0.12); rig.lElbow.rotation.set(-1.12, 0.32, 0);
+          const pointShX = -1.25 + Math.sin(t * 5) * 0.08;
+          rig.rShoulder.rotation.set(pointShX + (-0.82 - pointShX) * blend, 0.05 + (-0.55 - 0.05) * blend, -0.15);
+          rig.rElbow.rotation.x = -0.25 + ((-1.05 + scribble) + 0.25) * blend;
+        } else {
+          const b = Math.sin(t * 3.0), wave = Math.sin(t * 7.2);
+          applyGroundedLegs(rig, -0.14 - b * 0.05, 0.28 + b * 0.08, -0.14 + b * 0.05, 0.28 - b * 0.08, 0.06, -0.06);
+          rig.torso.rotation.set(0, -0.08, -0.05 + Math.sin(t * 1.5) * 0.05);
+          rig.head.rotation.set(0, Math.sin(t * 1.5) * 0.12, 0.07 + wave * 0.04);
+          rig.lShoulder.rotation.set(-0.25, 0.15, 0.2); rig.lElbow.rotation.x = -0.75;
+          rig.rShoulder.rotation.set(-2.35, 0, -0.45); rig.rElbow.rotation.set(-0.35, 0, -0.35 + wave * 0.38);
+        }
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toast-msg').textContent = msg;
+        el.classList.remove('opacity-0', 'translate-y-1');
+        el.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-1');
+          el.classList.remove('opacity-100', 'translate-y-0');
+        }, 2800);
+      }
+
+      function updateCharacterView(key) {
+        state.activeChar = key;
+        const meta = CHAR_META[key];
+        if (key === 'trio') {
+          rigs.peks.root.visible = rigs.kabasaran.root.visible = rigs.pala.root.visible = true;
+          rigs.peks.root.position.set(-1.35, 0, 0.1);
+          rigs.kabasaran.root.position.set(0, 0, -0.1);
+          rigs.pala.root.position.set(1.35, 0, 0.1);
+          plinthMesh.scale.set(1.55, 1, 1.55); ringMesh.scale.set(1.55, 1.55, 1);
+          camera.position.set(0, 1.85, 6.2);
+          if (controls) controls.target.set(0, 1.15, 0);
+        } else {
+          ['peks', 'kabasaran', 'pala'].forEach(k => { rigs[k].root.visible = (k === key); rigs[k].root.position.set(0, 0, 0); });
+          plinthMesh.scale.set(1, 1, 1); ringMesh.scale.set(1, 1, 1);
+          camera.position.set(0, 1.62, 4.35);
+          if (controls) controls.target.set(0, 1.12, 0);
+        }
+        document.getElementById('info-badge').textContent = meta.badge;
+        document.getElementById('info-joints').textContent = meta.joints;
+        document.getElementById('info-title').textContent = meta.title;
+        document.getElementById('info-desc').textContent = meta.desc;
+        document.getElementById('info-tags').innerHTML = meta.tags.map(t => '<span class="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-500/10">' + t + '</span>').join('');
+        document.querySelectorAll('.anim-btn').forEach((btn, idx) => { btn.textContent = meta.anims[idx] || ('Animasi ' + (idx + 1)); });
+        document.querySelectorAll('.char-btn').forEach(btn => {
+          const active = btn.dataset.char === key;
+          btn.classList.toggle('active-char', active);
+          btn.classList.toggle('hover:bg-black/5', !active);
+        });
+      }
+
+      function updateAnim(idx) {
+        state.activeAnim = idx;
+        document.querySelectorAll('.anim-btn').forEach(btn => {
+          const active = Number(btn.dataset.anim) === idx;
+          btn.classList.toggle('active-anim', active);
+          btn.classList.toggle('hover:bg-black/5', !active);
+        });
+      }
+
+      function updateLighting(presetKey) {
+        state.lightPreset = presetKey;
+        const p = LIGHT_PRESETS[presetKey];
+        if (!p) return;
+        scene.background.setHex(p.bg); scene.fog.color.setHex(p.fog);
+        document.body.classList.toggle('dark-ui', p.darkUI);
+        ambientLight.color.setHex(p.ambient[0]); ambientLight.intensity = p.ambient[1];
+        hemiLight.color.setHex(p.hemi[0]); hemiLight.groundColor.setHex(p.hemi[1]); hemiLight.intensity = p.hemi[2];
+        keyLight.color.setHex(p.key[0]); keyLight.intensity = p.key[1]; keyLight.position.set(...p.key[2]);
+        fillLight.color.setHex(p.fill[0]); fillLight.intensity = p.fill[1]; fillLight.position.set(...p.fill[2]);
+        rimLight.color.setHex(p.rim[0]); rimLight.intensity = p.rim[1]; rimLight.position.set(...p.rim[2]);
+        plinthMat.color.setHex(p.plinthColor); ringMat.color.setHex(p.ringColor);
+        document.querySelectorAll('.light-btn').forEach(btn => {
+          const active = btn.dataset.light === presetKey;
+          btn.classList.toggle('active-char', active);
+          btn.classList.toggle('hover:bg-black/5', !active);
+        });
+      }
+
+      document.querySelectorAll('.char-btn').forEach(b => b.addEventListener('click', () => updateCharacterView(b.dataset.char)));
+      document.querySelectorAll('.anim-btn').forEach(b => b.addEventListener('click', () => updateAnim(Number(b.dataset.anim))));
+      document.querySelectorAll('.light-btn').forEach(b => b.addEventListener('click', () => updateLighting(b.dataset.light)));
+
+      document.getElementById('btn-turntable').addEventListener('click', () => {
+        state.autoTurntable = !state.autoTurntable;
+        const btn = document.getElementById('btn-turntable');
+        document.getElementById('turntable-label').textContent = state.autoTurntable ? 'Putar 360°: ON' : 'Putar 360°: OFF';
+        btn.classList.toggle('active-tool', state.autoTurntable);
+        btn.classList.toggle('hover:bg-black/5', !state.autoTurntable);
+      });
+
+      document.getElementById('btn-rig').addEventListener('click', () => {
+        state.showRig = !state.showRig;
+        ['peks', 'kabasaran', 'pala'].forEach(k => rigs[k].gizmos.forEach(g => { g.visible = state.showRig; }));
+        const btn = document.getElementById('btn-rig');
+        btn.classList.toggle('active-tool', state.showRig);
+        btn.classList.toggle('hover:bg-black/5', !state.showRig);
+        showToast(state.showRig ? 'Titik sendi rig ditampilkan' : 'Titik sendi rig disembunyikan');
+      });
+
+      document.getElementById('btn-export-glb').addEventListener('click', () => {
+        if (typeof THREE.GLTFExporter !== 'function') { showToast('GLTFExporter belum siap.'); return; }
+        const exporter = new THREE.GLTFExporter();
+        const target = state.activeChar === 'trio' ? charContainer : rigs[state.activeChar].root;
+        const filename = (state.activeChar === 'trio' ? 'trio_sulut_voxel' : state.activeChar + '_sulut_voxel') + '.glb';
+        const prevRig = state.showRig;
+        if (prevRig) ['peks', 'kabasaran', 'pala'].forEach(k => rigs[k].gizmos.forEach(g => { g.visible = false; }));
+        showToast('Mengekspor ' + filename + '...');
+        exporter.parse(target, result => {
+          if (prevRig) ['peks', 'kabasaran', 'pala'].forEach(k => rigs[k].gizmos.forEach(g => { g.visible = true; }));
+          const blob = new Blob([result], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.style.display = 'none'; a.href = url; a.download = filename;
+          document.body.appendChild(a); a.click();
+          setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+          showToast('Berhasil export ' + filename + ' (' + Math.round(blob.size / 1024) + ' KB)');
+        }, { binary: true, onlyVisible: true });
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        turntableGroup.rotation.y = 0;
+        if (state.activeChar === 'trio') { camera.position.set(0, 1.85, 6.2); if (controls) controls.target.set(0, 1.15, 0); }
+        else { camera.position.set(0, 1.62, 4.35); if (controls) controls.target.set(0, 1.12, 0); }
+        if (controls) controls.update();
+        showToast('Kamera dikembalikan ke posisi awal');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      updateCharacterView('peks');
+      updateAnim(0);
+      updateLighting('studio');
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+        if (state.autoTurntable) turntableGroup.rotation.y += dt * 0.55;
+        if (rigs.peks.root.visible) animatePeks(rigs.peks, t, state.activeAnim);
+        if (rigs.kabasaran.root.visible) animateKabasaran(rigs.kabasaran, t, state.activeAnim, dt);
+        if (rigs.pala.root.visible) animatePala(rigs.pala, t, state.activeAnim);
+        if (controls) controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+    })();
+  </script>
+</body>
+</html>
